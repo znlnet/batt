@@ -63,7 +63,7 @@ jobs:
     env:
       TAG: ${{ needs.check.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: 取正式版源码并汉化
@@ -85,29 +85,30 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   build:
     needs: [check, sync]
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 25
     env:
       TAG: ${{ needs.check.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.sync.outputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: false
       - name: 测试并生成 Apple 芯片版应用
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
           go test ./cmd/batt ./pkg/gui
-          make app VERSION="$TAG" GIT_COMMIT="$(awk '{print $2}' UPSTREAM_VERSION)"
+          go run ./cmd/batt --help > "$RUNNER_TEMP/help.txt"
+          grep '设置充电上限' "$RUNNER_TEMP/help.txt"
+          make app GOOS=darwin GOARCH=arm64 VERSION="$TAG" GIT_COMMIT="$(awk '{print $2}' UPSTREAM_VERSION)"
           codesign --force --sign - bin/batt.app
           codesign --verify --strict bin/batt.app
-          bin/batt --help > "$RUNNER_TEMP/help.txt"
-          grep '设置充电上限' "$RUNNER_TEMP/help.txt"
+          test "$(lipo -archs bin/batt)" = arm64
+          test "$(lipo -archs bin/batt.app/Contents/MacOS/batt)" = arm64
           mkdir -p image out
           cp -R bin/batt.app image/
           ln -s /Applications image/Applications
@@ -119,7 +120,7 @@ jobs:
           cd out
           shasum -a 256 *.dmg *.tar.gz > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: localized
           path: out/
@@ -132,7 +133,7 @@ jobs:
     env:
       TAG: ${{ needs.check.outputs.tag }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: localized
           path: ${{ runner.temp }}/dist
