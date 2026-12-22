@@ -98,6 +98,12 @@ Calibration canceled and state restored.|已取消校准并恢复原有状态。
 Calibration schedule disabled.|已停用校准计划。
 Calibration schedule is not set.|尚未设置校准计划。
 Next scheduled run skipped.|已跳过下一次校准。
+native macOS charge limit|macOS 原生充电上限
+adapter (wall power)|适配器（外接供电）
+active (wall power above the limit)|已启用（超过上限时使用外接电源）
+waiting for other apps' sleep prevention|正在等待其他应用解除睡眠保护
+unavailable; regular native limit restored|不可用，已恢复常规原生上限
+always off|始终熄灭
 Charging status:|充电状态：
 Battery status:|电池状态：
 Battery configuration:|电池配置：
@@ -211,7 +217,28 @@ help_text = {
     'batt holds the limit': '到达上限时断开外接供电，降至下限时恢复。仅在唤醒时有效，睡眠前停止充电。',
 }
 
+# Keep independent expectations for the translated human-readable output.
+expected = {
+    'Time to limit': '距充电上限',
+    'drops below the lower limit': '低于下限', 'lower limit': '下限',
+    'Your Mac will charge.': '允许充电。',
+    'Your Mac will charge, but you are not plugged in yet.': '允许充电，尚未连接电源。',
+    'Your Mac will not charge, because your current charge is above the limit.': '不会充电，因为电量已达到上限。',
+    'Your Mac will not charge, because your current charge is above the lower limit. Charging will be allowed after current charge drops below the lower limit.': '不会充电，直到电量低于下限才会恢复。',
+    'Your Mac will not charge, because adapter is disabled.': '不会充电，因为外接电源已停用。',
+    'Your Mac will not charge': '不会充电',
+    'Your Mac will charge to 100% once, starting with the next refresh.': '下次刷新时将开始单次充电至 100%。',
+    'Your Mac will not charge to its 100% one-time target, because adapter is disabled.': '外接电源已停用，无法充至单次目标 100%。',
+    'Limit paused by macOS': '上限被 macOS 暂停',
+    'Battery full; waiting for macOS': '电池已满，等待 macOS 响应',
+    'Waiting for macOS to apply limit': '等待 macOS 应用上限',
+}
+
 def localize(v, path):
+    if path.name in ('status_test.go', 'controller_test.go'):
+        return expected.get(v, v)
+    if path.name == 'status.go' and v == 'unsupported':
+        return '不支持'
     if path.parts[0] == 'cmd':
         if path.name == 'status.go' and v in ('charging','discharging','full','not charging','disabled','enabled'):
             return dict(charging='充电中', discharging='放电中', full='已充满', disabled='已停用', enabled='已启用').get(v,'未充电')
@@ -244,7 +271,7 @@ for directory in ('pkg/gui', 'cmd/batt'):
     for path in Path(directory).iterdir():
         if path.suffix not in ('.go', '.m') or path.name == 'status_json.go':
             continue
-        if path.name.endswith('_test.go') and path.name != 'actions_test.go':
+        if path.name.endswith('_test.go') and path.name not in ('actions_test.go', 'controller_test.go', 'status_test.go'):
             continue
         objc = path.suffix == '.m'
         pattern = '@' + quote + r'(?:\s*' + quote + ')*' if objc else quote + '|' + tick + '[^' + tick + ']*' + tick
