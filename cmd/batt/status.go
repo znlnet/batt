@@ -199,7 +199,7 @@ func NewStatusCommand() *cobra.Command {
 				cmd.Println("  充电限制生效： " + bool2Text(cfg.UpperLimit() < 100))
 				cmd.Println("    固件决定充电时机，睡眠期间仍可限制充电。")
 			case compatibility.ChargeControlNative:
-				cmd.Println("  控制模式： " + bold("native macOS charge limit"))
+				cmd.Println("  控制模式： " + bold("macOS 原生充电上限"))
 				if data.capabilities.NativeExactTargets {
 					cmd.Println("  已设置充电上限： " + bool2Text(cfg.UpperLimit() < 100))
 					cmd.Println("    新目标可能需要一分钟或更久才能生效。")
@@ -218,11 +218,11 @@ func NewStatusCommand() *cobra.Command {
 					cmd.Println("  提示： " + powerinfo.ChargeLimitPendingNotice)
 				}
 			case compatibility.ChargeControlAdapter:
-				cmd.Println("  控制模式： " + bold("adapter (wall power)"))
+				cmd.Println("  控制模式： " + bold("适配器（外接供电）"))
 				cmd.Println("  充电限制生效： " + bool2Text(cfg.UpperLimit() < 100))
 				cmd.Println("    到达上限时断开外接供电，降至下限时恢复。仅在唤醒时有效，睡眠前停止充电。")
 			case compatibility.ChargeControlUnsupported:
-				cmd.Println("  控制模式： " + bold("unsupported"))
+				cmd.Println("  控制模式： " + bold("不支持"))
 			default:
 				additionalMsg := " (refreshes can take up to 2 minutes)"
 				cmd.Println("  允许充电： " + bool2Text(data.charging) + additionalMsg)
@@ -326,11 +326,11 @@ func NewStatusCommand() *cobra.Command {
 				label := "已停用"
 				switch data.noDrain.Phase {
 				case "active":
-					label = "active (wall power above the limit)"
+					label = "已启用（超过上限时使用外接电源）"
 				case "waiting":
-					label = "waiting for other apps' sleep prevention"
+					label = "正在等待其他应用解除睡眠保护"
 				case "error":
-					label = "unavailable; regular native limit restored"
+					label = "不可用，已恢复常规原生上限"
 				case "off":
 					if data.noDrain.Enabled {
 						label = "已启用"
@@ -347,11 +347,11 @@ func NewStatusCommand() *cobra.Command {
 				enabled := mode != config.ControlMagSafeModeDisabled
 				ledStatus := bool2Text(enabled)
 				if mode == config.ControlMagSafeModeAlwaysOff {
-					ledStatus += " (" + bold("always off") + ")"
+					ledStatus += " (" + bold("始终熄灭") + ")"
 				}
 				cmd.Printf("  控制 MagSafe 指示灯：%s\n", ledStatus)
 			} else {
-				cmd.Println("  控制 MagSafe 指示灯： " + bold("unsupported"))
+				cmd.Println("  控制 MagSafe 指示灯： " + bold("不支持"))
 			}
 
 			cmd.Println()

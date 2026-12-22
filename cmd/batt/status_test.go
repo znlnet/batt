@@ -226,10 +226,10 @@ func TestStatusNativeLimitNotices(t *testing.T) {
 					t.Fatalf("notice %q = %t, want %t:\n%s", notice.text, got, notice.want, &output)
 				}
 			}
-			if tt.notice && strings.Contains(output.String(), "Time to limit") {
+			if tt.notice && strings.Contains(output.String(), "距充电上限") {
 				t.Fatalf("suspended limit has a time estimate:\n%s", &output)
 			}
-			if !tt.notice && tt.limit < 100 && currentCharge < tt.limit && !strings.Contains(output.String(), "Time to limit") {
+			if !tt.notice && tt.limit < 100 && currentCharge < tt.limit && !strings.Contains(output.String(), "距充电上限") {
 				t.Fatalf("configured limit lost its time estimate:\n%s", &output)
 			}
 
@@ -265,12 +265,12 @@ func TestChargingNarrationDuringAOneTimeCharge(t *testing.T) {
 	data := &statusData{currentCharge: 79, pluggedIn: true, adapter: true, batteryInfo: chargingBattery()}
 
 	persistent := chargingNarration(data, statusConfig(80, 2, 0))
-	if !strings.Contains(persistent, "drops below the lower limit") {
+	if !strings.Contains(persistent, "低于下限") {
 		t.Fatalf("persistent narration lost its explanation: %q", persistent)
 	}
 
 	oneTime := chargingNarration(data, statusConfig(80, 2, 100))
-	if strings.Contains(oneTime, "lower limit") {
+	if strings.Contains(oneTime, "下限") {
 		t.Fatalf("one-time narration still explains the persistent band: %q", oneTime)
 	}
 	if !strings.Contains(oneTime, "100%") {
@@ -292,27 +292,27 @@ func TestChargingNarration(t *testing.T) {
 	}{
 		{
 			name: "charging while plugged in", charging: true, pluggedIn: true, adapter: true, currentCharge: 70, limit: 80,
-			want: "Your Mac will charge.",
+			want: "允许充电。",
 		},
 		{
 			name: "charging without a plug", charging: true, currentCharge: 70, limit: 80,
-			want: "Your Mac will charge, but you are not plugged in yet.",
+			want: "允许充电，尚未连接电源。",
 		},
 		{
 			name: "above the limit", pluggedIn: true, adapter: true, currentCharge: 85, limit: 80,
-			want: "Your Mac will not charge, because your current charge is above the limit.",
+			want: "不会充电，因为电量已达到上限。",
 		},
 		{
 			name: "inside the hysteresis gap", pluggedIn: true, adapter: true, currentCharge: 79, limit: 80,
-			want: "Your Mac will not charge, because your current charge is above the lower limit. Charging will be allowed after current charge drops below the lower limit.",
+			want: "不会充电，直到电量低于下限才会恢复。",
 		},
 		{
 			name: "below the lower limit with the adapter off", pluggedIn: true, currentCharge: 50, limit: 80, adapterControl: true,
-			want: "Your Mac will not charge, because adapter is disabled.",
+			want: "不会充电，因为外接电源已停用。",
 		},
 		{
 			name: "below the lower limit without adapter control", pluggedIn: true, currentCharge: 50, limit: 80,
-			want: "Your Mac will not charge",
+			want: "不会充电",
 		},
 		{
 			name: "batt is not limiting charging", pluggedIn: true, adapter: true, currentCharge: 50, limit: 100,
@@ -320,15 +320,15 @@ func TestChargingNarration(t *testing.T) {
 		},
 		{
 			name: "a one-time charge has not started yet", pluggedIn: true, adapter: true, currentCharge: 79, limit: 80, chargeOnceTarget: 100,
-			want: "Your Mac will charge to 100% once, starting with the next refresh.",
+			want: "下次刷新时将开始单次充电至 100%。",
 		},
 		{
 			name: "a one-time charge against a disabled adapter", pluggedIn: true, currentCharge: 50, limit: 80, chargeOnceTarget: 100, adapterControl: true,
-			want: "Your Mac will not charge to its 100% one-time target, because adapter is disabled.",
+			want: "外接电源已停用，无法充至单次目标 100%。",
 		},
 		{
 			name: "a one-time charge without adapter control", pluggedIn: true, currentCharge: 50, limit: 80, chargeOnceTarget: 100,
-			want: "Your Mac will charge to 100% once, starting with the next refresh.",
+			want: "下次刷新时将开始单次充电至 100%。",
 		},
 	}
 
