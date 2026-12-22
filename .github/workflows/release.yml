@@ -1,0 +1,143 @@
+name: 同步并发布简体中文版
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: batt-zh-release
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.repository == 'znlnet/batt' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: 仅接受更高版本的正式 Release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/charlie0129/batt/releases/latest > latest.json
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --slurp > ours.json
+          python3 - <<'PY'
+          import json, os, re
+          def newer(tag, releases):
+              def version(s):
+                  return tuple(map(int, s[1:].split('.')))
+              old = [version(r['tag_name'].split('-')[0]) for r in releases
+                     if not r['draft'] and not r['prerelease'] and re.fullmatch(r'v\d+\.\d+\.\d+-zh-CN', r['tag_name'])]
+              return not old or version(tag) > max(old)
+          def published(v):
+              return dict(tag_name=v+'-zh-CN', draft=False, prerelease=False)
+          assert newer('v0.10.0', [])
+          assert newer('v0.10.0', [published('v0.9.0')])
+          assert not newer('v0.10.0', [published('v0.10.0')])
+          assert not newer('v0.9.0', [published('v0.10.0')])
+          upstream = json.load(open('latest.json'))
+          tag = upstream['tag_name']
+          if upstream['draft'] or upstream['prerelease'] or not upstream['published_at']:
+              raise SystemExit('Not a stable release')
+          if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
+              raise SystemExit('Unexpected upstream tag')
+          releases = [r for page in json.load(open('ours.json')) for r in page]
+          if newer(tag, releases):
+              print('新正式版', tag)
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+                  print('tag='+tag, file=f)
+          else:
+              print('没有新正式版，跳过同步、构建和发布', tag)
+          PY
+  build:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 取正式版源码并汉化
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/charlie0129/batt.git "refs/tags/$TAG"
+          sha=$(git rev-parse 'FETCH_HEAD^{commit}')
+          git restore --source="$sha" --staged --worktree -- . ':(exclude).github' ':(exclude)localize.py'
+          python3 localize.py
+          printf '%s %s\n' "$TAG" "$sha" > UPSTREAM_VERSION
+          git add -A -- . ':(exclude).github'
+          git diff --cached --binary HEAD > "$RUNNER_TEMP/source.patch"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: 测试并生成 Apple 芯片版应用
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          go test ./cmd/batt ./pkg/gui
+          make app VERSION="$TAG" GIT_COMMIT="$(awk '{print $2}' UPSTREAM_VERSION)"
+          codesign --force --sign - bin/batt.app
+          codesign --verify --strict bin/batt.app
+          bin/batt --help > "$RUNNER_TEMP/help.txt"
+          grep '设置充电上限' "$RUNNER_TEMP/help.txt"
+          mkdir -p image out
+          cp -R bin/batt.app image/
+          ln -s /Applications image/Applications
+          name="batt-$TAG-zh-CN-darwin-arm64"
+          hdiutil create -volname batt -srcfolder image -format UDZO "out/$name.dmg"
+          mkdir cli
+          cp bin/batt LICENSE* README.md UPSTREAM_VERSION cli/
+          tar -czf "out/$name.tar.gz" -C cli .
+          cd out
+          shasum -a 256 *.dmg *.tar.gz > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+          cp "$RUNNER_TEMP/source.patch" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: localized
+          path: out/
+          retention-days: 5
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: localized
+          path: ${{ runner.temp }}/dist
+      - name: 同步已测试的源码并发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/dist"
+          (cd "$dist" && sha256sum -c SHA256SUMS)
+          test "$(gh api repos/charlie0129/batt/releases/latest --jq .tag_name)" = "$TAG"
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/master --jq .sha)" = "$GITHUB_SHA"
+          release="$TAG-zh-CN"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if test -s "$dist/source.patch"; then
+            git apply --index --exclude='.github/*' --exclude=localize.py "$dist/source.patch"
+            git commit -m "同步官方 $TAG 并应用简体中文翻译"
+            git push origin HEAD:master
+          fi
+          commit=$(git rev-parse HEAD)
+          if ! gh release view "$release" >/dev/null 2>&1; then
+            gh release create "$release" --draft --target "$commit" --title "batt $TAG 简体中文版" --notes "非官方简体中文版，适用于 Apple 芯片 MacBook。图形界面请下载 DMG，命令行请下载 tar.gz。仅临时签名，未经 Apple 公证。上游说明 https://github.com/charlie0129/batt/releases/tag/$TAG"
+          fi
+          test "$(gh release view "$release" --json isDraft --jq .isDraft)" = true
+          gh release upload "$release" "$dist"/*.dmg "$dist"/*.tar.gz "$dist/SHA256SUMS" --clobber
+          gh release edit "$release" --target "$commit" --draft=false --latest
