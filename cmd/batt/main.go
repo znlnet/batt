@@ -29,9 +29,9 @@ var (
 )
 
 var (
-	gBasic        = "Basic:"
-	gAdvanced     = "Advanced:"
-	gInstallation = "Installation:"
+	gBasic        = "基本命令："
+	gAdvanced     = "高级命令："
+	gInstallation = "安装与卸载："
 	commandGroups = []string{
 		gBasic,
 		gAdvanced,
@@ -96,10 +96,10 @@ func setupLogger() error {
 
 func handleCmdError(err error) {
 	if errors.Is(err, client.ErrDaemonNotRunning) {
-		fmt.Fprintln(os.Stderr, "\nError: batt daemon is not running")
-		fmt.Fprintln(os.Stderr, "Is the daemon running? Have you installed it?")
+		fmt.Fprintln(os.Stderr, "\n错误：batt 守护进程未运行")
+		fmt.Fprintln(os.Stderr, "请检查守护进程是否已安装并正在运行。")
 	} else if errors.Is(err, client.ErrPermissionDenied) {
-		fmt.Fprintln(os.Stderr, "\nError: Permission Denied")
+		fmt.Fprintln(os.Stderr, "\n错误：权限不足")
 		fmt.Fprintln(os.Stderr, "  - Try running the command again with 'sudo'")
 		fmt.Fprintln(os.Stderr, "  - Or reinstall the daemon with the '--allow-non-root-access' flag to grant permissions to your user")
 	}
@@ -138,11 +138,8 @@ func main() {
 func NewCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "batt",
-		Short: "batt is a tool to control battery charging on Apple Silicon MacBooks",
-		Long: `batt is a tool to control battery charging on Apple Silicon MacBooks.
-
-Website: https://github.com/charlie0129/batt
-Report issues: https://github.com/charlie0129/batt/issues`,
+		Short: "管理 Apple 芯片 MacBook 的电池充电和充电上限",
+		Long: "管理 Apple 芯片 MacBook 的充电上限。\n\n简体中文版：https://github.com/znlnet/batt\n上游项目：https://github.com/charlie0129/batt",
 		SilenceUsage: true,
 		PersistentPreRunE: func(selected *cobra.Command, _ []string) error {
 			err := setupLogger()
@@ -199,10 +196,10 @@ Report issues: https://github.com/charlie0129/batt/issues`,
 	cmd.SetOut(os.Stdout)
 
 	globalFlags := cmd.PersistentFlags()
-	globalFlags.StringVarP(&logLevel, "log-level", "l", logLevel, "log level (trace, debug, info, warn, error, fatal, panic)")
-	globalFlags.StringVar(&configPath, "config", configPath, "config file path")
-	globalFlags.StringVar(&unixSocketPath, "daemon-socket", unixSocketPath, "batt daemon unix socket path")
-	globalFlags.StringVar(&pprofAddr, "pprof", pprofAddr, "enable pprof HTTP server on the specified address (e.g., localhost:6060)")
+	globalFlags.StringVarP(&logLevel, "log-level", "l", logLevel, "日志级别（trace, debug, info, warn, error, fatal, panic）")
+	globalFlags.StringVar(&configPath, "config", configPath, "配置文件路径")
+	globalFlags.StringVar(&unixSocketPath, "daemon-socket", unixSocketPath, "守护进程 Unix 套接字路径")
+	globalFlags.StringVar(&pprofAddr, "pprof", pprofAddr, "在指定地址启用 pprof HTTP 服务（例如 localhost:6060）")
 
 	for _, i := range commandGroups {
 		cmd.AddGroup(&cobra.Group{

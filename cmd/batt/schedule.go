@@ -13,15 +13,8 @@ func NewScheduleCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "schedule [cron-expression]",
 		Aliases: []string{"sch", "sche", "sched"},
-		Short:   "Manage automatic calibration schedule",
-		Long: `Manage automatic calibration schedule.
-
-The schedule command can be used in multiple ways:
-  batt schedule 'minute hour day month weekday' Set schedule with cron expression
-  batt schedule disable                         Disable the schedule
-  batt schedule postpone [duration]             Postpone next run
-  batt schedule skip                            Skip next run
-  batt schedule show                            Show current schedule`,
+		Short:   "管理自动校准计划",
+		Long: "用 cron 表达式设置校准计划（分 时 日 月 星期）。用 show 查看、postpone 推迟、skip 跳过、disable 停用。",
 		Example: `  batt schedule '0 10 * * 0' (At 10:00 on Sunday)
   batt schedule '0 10 1 * *' (At 10:00 on the first day of every month)
   batt schedule '0 10 1 */2 *' (At 10:00 on the first day of every two months)
@@ -51,8 +44,8 @@ The schedule command can be used in multiple ways:
 func newScheduleDisableCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "disable",
-		Short: "Disable the calibration schedule",
-		Long:  "Disable the automatic calibration schedule.",
+		Short: "停用校准计划",
+		Long:  "停用自动校准计划。",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runScheduleDisable(cmd)
@@ -66,12 +59,11 @@ func newSchedulePostponeCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "postpone [duration]",
-		Short: "Postpone the next scheduled calibration run",
+		Short: "推迟下一次校准",
 		Example: `  batt schedule postpone      (Postpone by 1 hour)
   batt schedule postpone 90m  (Postpone by 90 minutes)
   batt schedule postpone 2h   (Postpone by 2 hours)`,
-		Long: `Postpone the next scheduled calibration run by a specified duration.
-If no duration is provided, defaults to 1 hour.`,
+		Long: "推迟下一次校准，默认推迟一小时。",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			d := time.Hour // default
@@ -89,15 +81,15 @@ If no duration is provided, defaults to 1 hour.`,
 		},
 	}
 
-	cmd.Flags().DurationVar(&duration, "duration", time.Hour, "Duration to postpone (e.g., 1h, 90m)")
+	cmd.Flags().DurationVar(&duration, "duration", time.Hour, "推迟时长，例如 1h、90m")
 	return cmd
 }
 
 func newScheduleSkipCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "skip",
-		Short: "Skip the next scheduled calibration run",
-		Long:  "Skip the next scheduled calibration run.",
+		Short: "跳过下一次校准",
+		Long:  "跳过下一次校准。",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runScheduleSkip(cmd)
@@ -109,8 +101,8 @@ func newScheduleSkipCommand() *cobra.Command {
 func newScheduleShowCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show",
-		Short: "Show the current calibration schedule",
-		Long:  "Show the current calibration schedule and next run times.",
+		Short: "查看当前校准计划",
+		Long:  "查看当前计划和下一次校准时间。",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runScheduleShow(cmd)
@@ -128,7 +120,7 @@ func runScheduleSet(cmd *cobra.Command, cronExpr string) error {
 		return err
 	}
 	if len(nextRuns) == 0 {
-		cmd.Println("Calibration schedule disabled.")
+		cmd.Println("已停用校准计划。")
 		return nil
 	}
 	cmd.Printf("Calibration scheduled. Next %d run(s):\n", len(nextRuns))
@@ -142,7 +134,7 @@ func runScheduleDisable(cmd *cobra.Command) error {
 	if _, err := apiClient.Schedule(""); err != nil {
 		return err
 	}
-	cmd.Println("Calibration schedule disabled.")
+	cmd.Println("已停用校准计划。")
 	return nil
 }
 
@@ -158,7 +150,7 @@ func runScheduleSkip(cmd *cobra.Command) error {
 	if _, err := apiClient.SkipSchedule(); err != nil {
 		return err
 	}
-	cmd.Println("Next scheduled run skipped.")
+	cmd.Println("已跳过下一次校准。")
 	return nil
 }
 
@@ -168,7 +160,7 @@ func runScheduleShow(cmd *cobra.Command) error {
 		return err
 	}
 	if len(nextRuns) == 0 {
-		cmd.Println("Calibration schedule is not set.")
+		cmd.Println("尚未设置校准计划。")
 		return nil
 	}
 	cmd.Printf("Next %d run(s):\n", len(nextRuns))

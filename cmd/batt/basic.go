@@ -23,16 +23,16 @@ func getVersion() (string, string, error) {
 func NewVersionCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Print version",
+		Short: "显示版本",
 		Run: func(cmd *cobra.Command, _ []string) {
 			clientVersion, daemonVersion, err := getVersion()
 			if err != nil {
-				cmd.Printf("Client: %s\n", clientVersion)
+				cmd.Printf("客户端：%s\n", clientVersion)
 				slog.Error("failed to get daemon version", "error", err)
 				return
 			}
-			cmd.Printf("Client: %s\n", clientVersion)
-			cmd.Printf("Daemon: %s\n", daemonVersion)
+			cmd.Printf("客户端：%s\n", clientVersion)
+			cmd.Printf("守护进程：%s\n", daemonVersion)
 		},
 	}
 }
@@ -40,16 +40,9 @@ func NewVersionCommand() *cobra.Command {
 func NewLimitCommand() *cobra.Command {
 	return annotateCapability(&cobra.Command{
 		Use:     "limit [percentage]",
-		Aliases: []string{"lim"},
-		Short:   "Set upper charge limit",
+		Short:   "设置充电上限",
 		GroupID: gBasic,
-		Long: `Set upper charge limit.
-
-This is a percentage from 10 to 100.
-
-Setting the limit to 10-99 will enable the battery charge limit. However, setting the limit to 100 will disable the battery charge limit, which is the default behavior of macOS.
-
-Some Macs only offer a fixed set of limits (for example 80, 85, 90, 95 and 100 on macOS 27 firmware, where batt drives the charge limit built into macOS). Run 'batt status' to see them; other values are rejected.`,
+		Long: "设置充电上限（10 至 100）。100 表示取消限制。部分机型仅支持固定档位，请先运行 batt status。",
 		RunE: func(_ *cobra.Command, args []string) error {
 			limit, err := parseIntArg(args, "limit")
 			if err != nil {
@@ -58,14 +51,14 @@ Some Macs only offer a fixed set of limits (for example 80, 85, 90, 95 and 100 o
 
 			ret, err := apiClient.SetLimit(limit)
 			if err != nil {
-				return fmt.Errorf("failed to set limit: %v", err)
+				return fmt.Errorf("设置充电上限失败：%v", err)
 			}
 
 			if ret != "" {
 				slog.Info(fmt.Sprintf("daemon responded: %s", ret))
 			}
 
-			slog.Info(fmt.Sprintf("successfully set battery charge limit to %d%%", limit))
+			slog.Info(fmt.Sprintf("已将充电上限设为 %d%%", limit))
 
 			return nil
 		},
@@ -77,13 +70,9 @@ func NewDisableCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:     "disable",
-		Short:   "Disable batt",
+		Short:   "停用充电限制",
 		GroupID: gBasic,
-		Long: `Disable batt.
-
-Stop batt from controlling battery charging. This will allow your Mac to charge to 100%.
-
-Use --for to disable batt temporarily. The current charge limit is restored automatically once the given duration has elapsed. Setting a charge limit with "batt limit" in the meantime cancels the scheduled restore.`,
+		Long: "允许充至 100%。用 --for 临时停用，例如 batt disable --for=2h。期间重新设置上限会取消自动恢复。",
 		Example: `  batt disable
   batt disable --for=1d
   batt disable --for=30m`,
@@ -128,7 +117,7 @@ Use --for to disable batt temporarily. The current charge limit is restored auto
 		},
 	}
 
-	cmd.Flags().StringVar(&forDuration, "for", "", "disable batt temporarily, e.g. 30m, 2h, 1d, 1w")
+	cmd.Flags().StringVar(&forDuration, "for", "", "临时停用，例如 30m、2h、1d、1w")
 
 	return annotateCapability(cmd, compatibility.FeatureChargingControl)
 }
@@ -136,23 +125,16 @@ Use --for to disable batt temporarily. The current charge limit is restored auto
 func NewAdapterCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "adapter",
-		Aliases: []string{"adp"},
-		Short:   "Enable or disable power input",
+		Short:   "控制外接电源供电",
 		GroupID: gBasic,
-		Long: `Cut or restore power from the wall. This has the same effect as unplugging/plugging the power adapter, even if the adapter is physically plugged in.
-
-This is useful when you want to use your battery to lower the battery charge, but you don't want to unplug the power adapter.
-
-NOTE: if you are using Clamshell mode (using a Mac laptop with an external monitor and the lid closed), *cutting power will cause your Mac to go to sleep* unless "prevent-sleep-on-adapter-disable" is enabled. Note that enabling this will prevent sleep entirely while the adapter is disabled, risking overheating in a bag or battery drain if left unattended. See "batt prevent-sleep-on-adapter-disable --help" for details.`,
+		Long: "模拟拔插电源。合盖使用外接显示器时，断电会触发睡眠。若启用防睡眠，务必有人看管，切勿将电脑放入包内，以免过热或耗尽电量。",
 	}
 
 	var forDuration string
 	disableCmd := &cobra.Command{
 		Use:   "disable",
-		Short: "Disable power adapter",
-		Long: `Disable power input and run from the battery.
-
-Use --for to disable the power adapter temporarily. The adapter is enabled automatically once the given duration has elapsed. An explicit "batt adapter enable" or "batt adapter disable" in the meantime cancels the scheduled enable.`,
+		Short: "断开外接电源，改用电池",
+		Long: "断开外接供电并使用电池。用 --for 指定时长，到期自动恢复。手动切换会取消定时恢复。",
 		Example: `  batt adapter disable
   batt adapter disable --for=2h
   batt adapter disable --for=1d`,
@@ -192,13 +174,13 @@ Use --for to disable the power adapter temporarily. The adapter is enabled autom
 			return nil
 		},
 	}
-	disableCmd.Flags().StringVar(&forDuration, "for", "", "disable power adapter temporarily, e.g. 30m, 2h, 1d, 1w")
+	disableCmd.Flags().StringVar(&forDuration, "for", "", "临时断开外接供电，例如 30m、2h、1d、1w")
 
 	cmd.AddCommand(
 		disableCmd,
 		&cobra.Command{
 			Use:   "enable",
-			Short: "Enable power adapter",
+			Short: "恢复外接电源",
 			RunE: func(_ *cobra.Command, _ []string) error {
 				ret, err := apiClient.SetAdapter(true)
 				if err != nil {
@@ -216,7 +198,7 @@ Use --for to disable the power adapter temporarily. The adapter is enabled autom
 		},
 		&cobra.Command{
 			Use:   "status",
-			Short: "Get the current status of power adapter",
+			Short: "查看电源适配器状态",
 			RunE: func(_ *cobra.Command, _ []string) error {
 				ret, err := apiClient.GetAdapter()
 				if err != nil {
@@ -224,9 +206,9 @@ Use --for to disable the power adapter temporarily. The adapter is enabled autom
 				}
 
 				if ret {
-					slog.Info("power adapter is enabled")
+					slog.Info("外接电源已启用")
 				} else {
-					slog.Info("power adapter is disabled")
+					slog.Info("外接电源已停用")
 				}
 
 				return nil
@@ -240,17 +222,9 @@ Use --for to disable the power adapter temporarily. The adapter is enabled autom
 func NewLowerLimitDeltaCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "lower-limit-delta",
-		Short:   "Set the delta between lower and upper charge limit",
+		Short:   "设置充电下限与上限的差值",
 		GroupID: gAdvanced,
-		Long: `Set the delta between lower and upper charge limit.
-
-Native macOS mode uses a single target and does not support a lower limit.
-
-When you set a charge limit, for example, on a Lenovo ThinkPad, you can set two percentages. The first one is the upper limit, and the second one is the lower limit. When the battery charge is above the upper limit, the computer will stop charging. When the battery charge is below the lower limit, the computer will start charging. If the battery charge is between the two limits, the computer will keep whatever charging state it is in.
-
-batt have similar features. The charge limit you have set (using 'batt limit') will be used as the upper limit. By default, The lower limit will be set to 2% less than the upper limit. Same as using 'batt lower-limit-delta 2'. To customize the lower limit, use 'batt lower-limit-delta'.
-
-For example, if you want to set the lower limit to be 5% less than the upper limit, run 'sudo batt lower-limit-delta 5'. By doing this, if you have your charge (upper) limit set to 60%, the lower limit will be 55%.`,
+		Long: "高于上限停止充电，低于下限开始充电，中间保持原状态。默认相差 2 个百分点。上限为 60 时，batt lower-limit-delta 5 将下限设为 55。原生模式不支持下限。",
 		RunE: func(_ *cobra.Command, args []string) error {
 			delta, err := parseIntArg(args, "delta")
 			if err != nil {

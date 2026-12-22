@@ -19,7 +19,7 @@ func NewDaemonCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "daemon",
 		Hidden:  true,
-		Short:   "Run batt daemon in the foreground",
+		Short:   "在前台运行 batt 守护进程",
 		GroupID: gAdvanced,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			slog.Info("batt daemon starting",
@@ -33,7 +33,7 @@ func NewDaemonCommand() *cobra.Command {
 	f := cmd.Flags()
 
 	f.BoolVar(&alwaysAllowNonRootAccess, "always-allow-non-root-access", false,
-		"Always allow non-root users to access the daemon.")
+		"始终允许非 root 用户访问守护进程。")
 
 	return cmd
 }

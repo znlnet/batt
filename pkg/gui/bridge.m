@@ -41,12 +41,12 @@ bool batt_register_login_item(void) {
         NSError *error = nil;
         BOOL success = [[SMAppService mainAppService] registerAndReturnError:&error];
         if (!success && error != nil) {
-            NSLog(@"Failed to register login item: %@", error);
+            NSLog(@"注册登录项失败：%@", error);
         }
         return success;
     }
 #endif
-    NSLog(@"SMAppService not available on this macOS version");
+    NSLog(@"此 macOS 版本不支持 SMAppService");
     return false;
 }
 
@@ -56,12 +56,12 @@ bool batt_unregister_login_item(void) {
         NSError *error = nil;
         BOOL success = [[SMAppService mainAppService] unregisterAndReturnError:&error];
         if (!success && error != nil) {
-            NSLog(@"Failed to unregister login item: %@", error);
+            NSLog(@"移除登录项失败：%@", error);
         }
         return success;
     }
 #endif
-    NSLog(@"SMAppService not available on this macOS version");
+    NSLog(@"此 macOS 版本不支持 SMAppService");
     return false;
 }
 

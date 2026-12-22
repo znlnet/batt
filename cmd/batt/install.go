@@ -29,13 +29,9 @@ func NewInstallCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:     "install",
-		Short:   "Install batt (system-wide)",
+		Short:   "为所有用户安装 batt 守护进程",
 		GroupID: gInstallation,
-		Long: `Install batt daemon to launchd (system-wide).
-
-This makes batt run in the background and automatically start on boot. You must run this command as root.
-
-By default, only root user is allowed to access the batt daemon for security reasons. As a result, you will need to run batt client as root to control battery charging, e.g. setting charge limit. If you want to allow non-root users, i.e., you, to access the daemon, you can use the --allow-non-root-access flag, so you don't have to use sudo every time.`,
+		Long: "以 root 身份将守护进程注册到 launchd，开机自动启动。默认仅 root 可访问。--allow-non-root-access 允许其他本机用户控制充电。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			conf, err := config.NewFile(configPath)
 			if err != nil {
@@ -53,7 +49,7 @@ By default, only root user is allowed to access the batt daemon for security rea
 			if err != nil {
 				// check if current user is root
 				if os.Geteuid() != 0 {
-					slog.Error("you must run this command as root")
+					slog.Error("请以 root 身份执行此命令")
 				}
 				return fmt.Errorf("failed to install daemon: %v. Are you root?", err)
 			}
@@ -63,7 +59,7 @@ By default, only root user is allowed to access the batt daemon for security rea
 				return pkgerrors.Wrapf(err, "failed to save config")
 			}
 
-			slog.Info("installation succeeded")
+			slog.Info("安装成功")
 
 			exePath, _ := os.Executable()
 
@@ -73,7 +69,7 @@ By default, only root user is allowed to access the batt daemon for security rea
 		},
 	}
 
-	cmd.Flags().BoolVar(&allowNonRootAccess, "allow-non-root-access", false, "Allow non-root users to access batt daemon.")
+	cmd.Flags().BoolVar(&allowNonRootAccess, "allow-non-root-access", false, "允许非 root 用户访问守护进程。")
 
 	return cmd
 }
@@ -118,19 +114,15 @@ func NewUninstallCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:     "uninstall",
-		Short:   "Uninstall batt (system-wide)",
+		Short:   "卸载系统级 batt 守护进程",
 		GroupID: gInstallation,
-		Long: `Uninstall batt daemon from launchd (system-wide).
-
-This stops batt and removes it from launchd.
-
-You must run this command as root.`,
+		Long: "以 root 身份停止守护进程并从 launchd 移除。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			err := daemonutils.Uninstall()
 			if err != nil {
 				// check if current user is root
 				if os.Geteuid() != 0 {
-					slog.Error("you must run this command as root")
+					slog.Error("请以 root 身份执行此命令")
 				}
 				return fmt.Errorf("failed to uninstall daemon: %v", err)
 			}
@@ -154,7 +146,7 @@ You must run this command as root.`,
 				return err
 			}
 
-			fmt.Println("successfully uninstalled")
+			fmt.Println("卸载成功")
 
 			cmd.Printf("Your config is kept in %s, in case you want to use `batt' again. If you want a complete uninstall, you can remove both config file and batt itself manually.\n", configPath)
 
@@ -162,7 +154,7 @@ You must run this command as root.`,
 		},
 	}
 
-	cmd.Flags().BoolVar(&noResetCharging, "no-reset-charging", false, "Do not reset charging limits after uninstalling. This is useful if you want to keep the current charging limits for future use.")
+	cmd.Flags().BoolVar(&noResetCharging, "no-reset-charging", false, "卸载时保留充电限制")
 
 	return cmd
 }

@@ -20,8 +20,6 @@ type statusData struct {
 	adapter       bool
 	currentCharge int
 	batteryInfo   *powerinfo.Battery
-	cycleCount    *int
-	calibration   *calibration.Status
 	config        *config.RawFileConfig
 	capabilities  compatibility.Capabilities
 	noDrain       *client.NoDrainStatus
@@ -81,9 +79,9 @@ func computeTimeToLimit(data *statusData, cfg *config.File) *int {
 func chargingNarration(data *statusData, cfg *config.File) string {
 	if data.charging {
 		if !data.pluggedIn {
-			return "Your Mac will charge, but you are not plugged in yet."
+			return "允许充电，尚未连接电源。"
 		}
-		return "Your Mac will charge."
+		return "允许充电。"
 	}
 
 	if cfg.UpperLimit() >= 100 {
@@ -94,21 +92,21 @@ func chargingNarration(data *statusData, cfg *config.File) string {
 	// the hysteresis explanation below would contradict what batt is doing.
 	if target := cfg.ChargeOnceTarget(); target > 0 {
 		if data.capabilities.AdapterControl && data.pluggedIn && !data.adapter {
-			return fmt.Sprintf("Your Mac will not charge to its %d%% one-time target, because adapter is disabled.", target)
+			return fmt.Sprintf("外接电源已停用，无法充至单次目标 %d%%。", target)
 		}
-		return fmt.Sprintf("Your Mac will charge to %d%% once, starting with the next refresh.", target)
+		return fmt.Sprintf("下次刷新时将开始单次充电至 %d%%。", target)
 	}
 
-	sentence := "Your Mac will not charge"
+	sentence := "不会充电"
 	low := cfg.LowerLimit()
 	switch {
 	case data.currentCharge >= cfg.UpperLimit():
-		sentence += ", because your current charge is above the limit."
+		sentence += "，因为电量已达到上限。"
 	case data.currentCharge >= low:
-		sentence += ", because your current charge is above the lower limit. Charging will be allowed after current charge drops below the lower limit."
+		sentence += "，直到电量低于下限才会恢复。"
 	}
 	if data.capabilities.AdapterControl && data.pluggedIn && data.currentCharge < low && !data.adapter {
-		sentence += ", because adapter is disabled."
+		sentence += "，因为外接电源已停用。"
 	}
 	return sentence
 }
@@ -158,7 +156,7 @@ func fetchStatusData() (*statusData, error) {
 		}
 	}
 
-	data := &statusData{
+	return &statusData{
 		charging:      charging,
 		pluggedIn:     pluggedIn,
 		adapter:       adapter,
@@ -167,14 +165,7 @@ func fetchStatusData() (*statusData, error) {
 		config:        conf,
 		capabilities:  capabilities,
 		noDrain:       noDrain,
-	}
-	if tr, err := apiClient.GetTelemetry(true, capabilities.Calibration); err == nil {
-		if tr.Power != nil {
-			data.cycleCount = &tr.Power.Battery.CycleCount
-		}
-		data.calibration = tr.Calibration
-	}
-	return data, nil
+	}, nil
 }
 
 //nolint:gocyclo
@@ -183,10 +174,9 @@ func NewStatusCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:     "status",
-		Aliases: []string{"st"},
 		GroupID: gBasic,
-		Short:   "Get the current status of batt",
-		Long:    `Get batt status, battery info, and configuration.`,
+		Short:   "查看运行状态",
+		Long:    "查看 batt 的运行状态、电池信息和当前配置。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Get various info first.
 			data, err := fetchStatusData()
@@ -201,48 +191,48 @@ func NewStatusCommand() *cobra.Command {
 			}
 
 			// Charging status.
-			cmd.Println(bold("Charging status:"))
+			cmd.Println(bold("充电状态："))
 
 			switch data.capabilities.ChargeControlMode {
 			case compatibility.ChargeControlFirmware:
-				cmd.Println("  Control mode: " + bold("firmware-managed"))
-				cmd.Println("  Charge limit active: " + bool2Text(cfg.UpperLimit() < 100))
-				cmd.Println("    The firmware decides when to charge and can continue enforcing the limit during sleep.")
+				cmd.Println("  控制模式： " + bold("firmware-managed"))
+				cmd.Println("  充电限制生效： " + bool2Text(cfg.UpperLimit() < 100))
+				cmd.Println("    固件决定充电时机，睡眠期间仍可限制充电。")
 			case compatibility.ChargeControlNative:
-				cmd.Println("  Control mode: " + bold("native macOS charge limit"))
+				cmd.Println("  控制模式： " + bold("native macOS charge limit"))
 				if data.capabilities.NativeExactTargets {
-					cmd.Println("  Charge limit configured: " + bool2Text(cfg.UpperLimit() < 100))
-					cmd.Println("    The battery can take a minute or more to respond to a new target.")
-					cmd.Println("    macOS decides when to charge and retains the target during sleep.")
+					cmd.Println("  已设置充电上限： " + bool2Text(cfg.UpperLimit() < 100))
+					cmd.Println("    新目标可能需要一分钟或更久才能生效。")
+					cmd.Println("    macOS 决定充电时机，睡眠时保留上限。")
 				} else {
-					cmd.Println("  Charge limit active: " + bool2Text(cfg.UpperLimit() < 100 && !data.batteryInfo.FullChargeOverrideActive()))
-					cmd.Println("    batt sets the limit built into macOS (System Settings -> Battery -> Charge Limit). macOS decides when to charge and retains the limit during sleep.")
+					cmd.Println("  充电限制生效： " + bool2Text(cfg.UpperLimit() < 100 && !data.batteryInfo.FullChargeOverrideActive()))
+					cmd.Println("    batt 设置系统设置 → 电池中的原生上限。macOS 决定充电时机，睡眠时保留上限。")
 				}
 				if cfg.UpperLimit() < 100 && data.batteryInfo.FullChargeOverrideActive() {
 					notice := powerinfo.FullChargeOverrideNotice
 					if data.batteryInfo.FullChargeOverrideAtFull(data.currentCharge) {
 						notice = powerinfo.FullChargeOverrideAtFullNotice
 					}
-					cmd.Println("  Notice: " + notice)
+					cmd.Println("  提示： " + notice)
 				} else if cfg.UpperLimit() < 100 && data.batteryInfo.ChargeLimitPendingActive() {
-					cmd.Println("  Notice: " + powerinfo.ChargeLimitPendingNotice)
+					cmd.Println("  提示： " + powerinfo.ChargeLimitPendingNotice)
 				}
 			case compatibility.ChargeControlAdapter:
-				cmd.Println("  Control mode: " + bold("adapter (wall power)"))
-				cmd.Println("  Charge limit active: " + bool2Text(cfg.UpperLimit() < 100))
-				cmd.Println("    batt holds the limit by cutting wall power at the upper limit and restoring it at the lower limit, so any limit works, including below 80%. See the battery state below for whether it is currently charging. The limit is only enforced while batt is awake; it is disabled just before sleep to avoid overcharging.")
+				cmd.Println("  控制模式： " + bold("adapter (wall power)"))
+				cmd.Println("  充电限制生效： " + bool2Text(cfg.UpperLimit() < 100))
+				cmd.Println("    到达上限时断开外接供电，降至下限时恢复。仅在唤醒时有效，睡眠前停止充电。")
 			case compatibility.ChargeControlUnsupported:
-				cmd.Println("  Control mode: " + bold("unsupported"))
+				cmd.Println("  控制模式： " + bold("unsupported"))
 			default:
 				additionalMsg := " (refreshes can take up to 2 minutes)"
-				cmd.Println("  Allow charging: " + bool2Text(data.charging) + additionalMsg)
+				cmd.Println("  允许充电： " + bool2Text(data.charging) + additionalMsg)
 				if narration := chargingNarration(data, cfg); narration != "" {
 					cmd.Println("    " + narration)
 				}
 			}
 
 			if data.capabilities.AdapterControl {
-				cmd.Println("  Use power adapter: " + bool2Text(data.adapter))
+				cmd.Println("  使用外接电源： " + bool2Text(data.adapter))
 				if until := cfg.AdapterDisableUntil(); !until.IsZero() {
 					cmd.Printf("  Re-enabling power adapter: %s\n", bold("in %s (%s)", formatRestoreDelay(time.Until(until)), until.Local().Format(time.DateTime)))
 				}
@@ -251,47 +241,44 @@ func NewStatusCommand() *cobra.Command {
 			cmd.Println()
 
 			// Battery Info.
-			cmd.Println(bold("Battery status:"))
+			cmd.Println(bold("电池状态："))
 
-			cmd.Printf("  Current charge: %s\n", bold("%d%%", data.currentCharge))
+			cmd.Printf("  当前电量：%s\n", bold("%d%%", data.currentCharge))
 
 			if ttl := computeTimeToLimit(data, cfg); ttl != nil {
 				target, _ := chargeTarget(cfg)
-				label := "Time to limit"
+				label := "距充电上限"
 				if cfg.ChargeOnceTarget() > 0 {
-					label = "Time to one-time target"
+					label = "距单次目标"
 				}
-				cmd.Printf("  %s (%d%%): %s\n", label, target, bold("~%d minutes", *ttl))
+				cmd.Printf("  %s (%d%%): %s\n", label, target, bold("约 %d 分钟", *ttl))
 			}
 
 			var displayState string
 			switch data.batteryInfo.State {
 			case powerinfo.Charging:
-				displayState = color.GreenString("charging")
+				displayState = color.GreenString("充电中")
 			case powerinfo.Discharging:
 				if data.batteryInfo.ChargeRate != 0 {
-					displayState = color.RedString("discharging")
+					displayState = color.RedString("放电中")
 				} else {
-					displayState = "not charging"
+					displayState = "未充电"
 				}
 			case powerinfo.Full:
-				displayState = "full"
+				displayState = "已充满"
 			default:
-				displayState = "not charging"
+				displayState = "未充电"
 			}
-			cmd.Printf("  State: %s\n", bold("%s", displayState))
+			cmd.Printf("  状态：%s\n", bold("%s", displayState))
 			batteryHealth := 0.0
 			if data.batteryInfo.DesignCapacity > 0 {
 				batteryHealth = float64(data.batteryInfo.MaxCapacity) / float64(data.batteryInfo.DesignCapacity) * 100
 			}
-			cmd.Printf("  Full capacity: %s / %d mAh (%d%%)\n",
+			cmd.Printf("  满充容量：%s / %d mAh（%d%%）\n",
 				bold("%d mAh", data.batteryInfo.MaxCapacity),
 				data.batteryInfo.DesignCapacity,
 				int(batteryHealth),
 			)
-			if data.cycleCount != nil {
-				cmd.Printf("  Cycle count: %s\n", bold("%d", *data.cycleCount))
-			}
 			// Show charge rate in Watts with sign (+ charging, - discharging) and bright color (bold)
 			watts := float64(data.batteryInfo.ChargeRate) / 1e3
 			var rateStr string
@@ -303,40 +290,40 @@ func NewStatusCommand() *cobra.Command {
 			default:
 				rateStr = bold("%+.1f W", watts)
 			}
-			cmd.Printf("  Charge rate: %s\n", rateStr)
-			cmd.Printf("  Voltage: %s\n", bold("%.2f V", data.batteryInfo.DesignVoltage))
+			cmd.Printf("  充电功率：%s\n", rateStr)
+			cmd.Printf("  电压：%s\n", bold("%.2f V", data.batteryInfo.DesignVoltage))
 
 			cmd.Println()
 
 			// Config.
-			cmd.Println(bold("Battery configuration:"))
+			cmd.Println(bold("电池配置："))
 			if cfg.UpperLimit() < 100 {
-				cmd.Printf("  Upper limit: %s\n", bold("%d%%", cfg.UpperLimit()))
+				cmd.Printf("  充电上限：%s\n", bold("%d%%", cfg.UpperLimit()))
 				if data.capabilities.Supports(compatibility.FeatureLowerLimit) {
-					cmd.Printf("  Lower limit: %s\n", bold("%d%%", cfg.LowerLimit()))
+					cmd.Printf("  充电下限：%s\n", bold("%d%%", cfg.LowerLimit()))
 				}
 			} else {
-				cmd.Printf("  Charge limit: %s\n", bold("100%% (batt disabled)"))
+				cmd.Printf("  充电上限：%s\n", bold("100%%（未启用限制）"))
 				if until := cfg.DisableUntil(); !until.IsZero() {
-					cmd.Printf("  Restoring %d%% limit: %s\n", cfg.PreDisableLimit(), bold("in %s (%s)", formatRestoreDelay(time.Until(until)), until.Local().Format(time.DateTime)))
+					cmd.Printf("  恢复 %d%% 上限：%s\n", cfg.PreDisableLimit(), bold("in %s (%s)", formatRestoreDelay(time.Until(until)), until.Local().Format(time.DateTime)))
 				}
 			}
 			if target := cfg.ChargeOnceTarget(); target > 0 {
-				cmd.Printf("  One-time charge: %s\n", bold("to %d%% (now %d%%)", target, data.currentCharge))
+				cmd.Printf("  单次充电：%s\n", bold("to %d%% (now %d%%)", target, data.currentCharge))
 			}
 			if data.capabilities.SleepHooks {
-				cmd.Printf("  Prevent idle-sleep when charging: %s\n", bool2Text(cfg.PreventIdleSleep()))
-				cmd.Printf("  Disable charging before sleep if charge limit is enabled: %s\n", bool2Text(cfg.DisableChargingPreSleep()))
-				cmd.Printf("  Prevent system-sleep when charging: %s\n", bool2Text(cfg.PreventSystemSleep()))
+				cmd.Printf("  充电时阻止闲置睡眠：%s\n", bool2Text(cfg.PreventIdleSleep()))
+				cmd.Printf("  限制充电时在睡眠前停止充电：%s\n", bool2Text(cfg.DisableChargingPreSleep()))
+				cmd.Printf("  充电时阻止系统睡眠：%s\n", bool2Text(cfg.PreventSystemSleep()))
 			} else {
-				cmd.Println("  Legacy sleep controls: " + bold("unsupported/not required"))
+				cmd.Println("  旧版睡眠控制： " + bold("不支持或无需启用"))
 			}
 			if data.capabilities.Supports(compatibility.FeatureAdapterSleepPolicy) {
-				cmd.Printf("  Prevent sleep while adapter is disabled: %s\n", bool2Text(cfg.PreventSleepOnAdapterDisable()))
+				cmd.Printf("  断开适配器时阻止睡眠：%s\n", bool2Text(cfg.PreventSleepOnAdapterDisable()))
 			}
-			cmd.Printf("  Allow non-root users to access the daemon: %s\n", bool2Text(cfg.AllowNonRootAccess()))
+			cmd.Printf("  允许普通用户访问守护进程：%s\n", bool2Text(cfg.AllowNonRootAccess()))
 			if data.noDrain != nil && data.capabilities.NativeExactTargets {
-				label := "disabled"
+				label := "已停用"
 				switch data.noDrain.Phase {
 				case "active":
 					label = "active (wall power above the limit)"
@@ -346,10 +333,10 @@ func NewStatusCommand() *cobra.Command {
 					label = "unavailable; regular native limit restored"
 				case "off":
 					if data.noDrain.Enabled {
-						label = "enabled"
+						label = "已启用"
 					}
 				}
-				cmd.Printf("  No-drain (powerd): %s\n", bold("%s", label))
+				cmd.Printf("  防掉电（powerd）：%s\n", bold("%s", label))
 				if data.noDrain.Message != "" && data.noDrain.Phase != "active" {
 					cmd.Printf("    %s\n", data.noDrain.Message)
 				}
@@ -362,36 +349,37 @@ func NewStatusCommand() *cobra.Command {
 				if mode == config.ControlMagSafeModeAlwaysOff {
 					ledStatus += " (" + bold("always off") + ")"
 				}
-				cmd.Printf("  Control MagSafe LED: %s\n", ledStatus)
+				cmd.Printf("  控制 MagSafe 指示灯：%s\n", ledStatus)
 			} else {
-				cmd.Println("  Control MagSafe LED: " + bold("unsupported"))
+				cmd.Println("  控制 MagSafe 指示灯： " + bold("unsupported"))
 			}
 
 			cmd.Println()
-			cmd.Println(bold("Hardware compatibility:"))
-			cmd.Printf("  Charge control mode: %s\n", bold("%s", data.capabilities.ChargeControlMode))
+			cmd.Println(bold("硬件兼容性："))
+			cmd.Printf("  充电控制模式：%s\n", bold("%s", data.capabilities.ChargeControlMode))
 			if limits := data.capabilities.SupportedLimits; len(limits) > 0 && !data.capabilities.NativeExactTargets {
-				cmd.Printf("  Supported charge limits: %s\n", bold("%s", compatibility.FormatLimits(limits)))
+				cmd.Printf("  支持的充电上限：%s\n", bold("%s", compatibility.FormatLimits(limits)))
 			}
-			cmd.Printf("  Sleep hooks: %s\n", bool2Text(data.capabilities.SleepHooks))
-			cmd.Printf("  MagSafe LED control: %s\n", bool2Text(data.capabilities.MagSafeLED))
-			cmd.Printf("  Power adapter control: %s\n", bool2Text(data.capabilities.AdapterControl))
-			cmd.Printf("  Auto calibration: %s\n", bool2Text(data.capabilities.Calibration))
+			cmd.Printf("  睡眠事件处理：%s\n", bool2Text(data.capabilities.SleepHooks))
+			cmd.Printf("  MagSafe 指示灯控制：%s\n", bool2Text(data.capabilities.MagSafeLED))
+			cmd.Printf("  电源适配器控制：%s\n", bool2Text(data.capabilities.AdapterControl))
+			cmd.Printf("  自动校准：%s\n", bool2Text(data.capabilities.Calibration))
 
 			cmd.Println()
 
-			if cal := data.calibration; cal != nil {
-				cmd.Println(bold("Calibration status:"))
-				cmd.Printf("  Phase: %s\n", bold("%s", string(cal.Phase)))
-				if cal.Phase != calibration.PhaseIdle {
-					cmd.Printf("  Start: %s\n", bold("%s", cal.StartedAt.Format(time.DateTime)))
+			tr, err := apiClient.GetTelemetry(false, true)
+			if data.capabilities.Calibration && err == nil && tr.Calibration != nil {
+				cmd.Println(bold("校准状态："))
+				cmd.Printf("  阶段：%s\n", bold("%s", string(tr.Calibration.Phase)))
+				if tr.Calibration.Phase != calibration.PhaseIdle {
+					cmd.Printf("  开始：%s\n", bold("%s", tr.Calibration.StartedAt.Format(time.DateTime)))
 				}
 
 				cron := cfg.Cron()
 				if cron == "" {
-					cmd.Printf("  Schedule: %s\n", bold("disabled"))
+					cmd.Printf("  计划：%s\n", bold("已停用"))
 				} else {
-					cmd.Printf("  Schedule: %s (%s)\n", bold("%s", cal.ScheduledAt.Format(time.DateTime)), cfg.Cron())
+					cmd.Printf("  计划：%s（%s）\n", bold("%s", tr.Calibration.ScheduledAt.Format(time.DateTime)), cfg.Cron())
 				}
 			}
 
@@ -399,7 +387,7 @@ func NewStatusCommand() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output status in JSON format")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "以 JSON 格式输出状态")
 
 	return cmd
 }

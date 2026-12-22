@@ -141,16 +141,16 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
                        capable:(BOOL)capable
                   needsUpgrade:(BOOL)needsUpgrade {
     NSString *symbol = @"minus.plus.batteryblock";
-    NSString *description = NSLocalizedString(@"batt icon", nil);
+    NSString *description = @"batt 图标";
     if (!installed) {
         symbol = @"batteryblock.slash";
-        description = NSLocalizedString(@"batt daemon not installed", nil);
+        description = @"batt 守护进程未安装";
     } else if (!capable) {
         symbol = @"minus.plus.batteryblock.exclamationmark";
-        description = NSLocalizedString(@"Your machine cannot run batt", nil);
+        description = @"本机无法运行 batt";
     } else if (needsUpgrade) {
         symbol = @"fluid.batteryblock";
-        description = NSLocalizedString(@"batt needs upgrade", nil);
+        description = @"batt 需要升级";
     }
     self.statusItem.button.image = [NSImage imageWithSystemSymbolName:symbol
                                             accessibilityDescription:description];
@@ -159,8 +159,7 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
 - (void)setPowerItem:(BattMenuItem)item label:(NSString *)label value:(double)value {
     NSColor *color = NSColor.labelColor;
     char sign = ' ';
-    // Compare by enum instead of label string so localization does not break color styling.
-    if (item != BattItemPowerSystem) {
+    if (![label isEqualToString:@"系统"]) {
         if (value > 0) {
             color = NSColor.systemGreenColor;
             sign = '+';
@@ -191,23 +190,23 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
 
 void BattBuildMenu(BattMenuController *controller, NSString *version) {
     NSMenu *root = controller.menu;
-    NSMenu *power = AddSubmenu(controller, root, NSLocalizedString(@"Power Flow", nil), BattItemPowerFlow);
+    NSMenu *power = AddSubmenu(controller, root, @"电量流向", BattItemPowerFlow);
     [power addItem:DisplayItem(controller, @"", BattItemPowerSystem, YES)];
     [power addItem:DisplayItem(controller, @"", BattItemPowerAdapter, YES)];
     [power addItem:DisplayItem(controller, @"", BattItemPowerBattery, YES)];
-    [controller setPowerItem:BattItemPowerSystem label:NSLocalizedString(@"System", nil) value:0];
-    [controller setPowerItem:BattItemPowerAdapter label:NSLocalizedString(@"Adapter", nil) value:0];
-    [controller setPowerItem:BattItemPowerBattery label:NSLocalizedString(@"Battery", nil) value:0];
+    [controller setPowerItem:BattItemPowerSystem label:@"系统" value:0];
+    [controller setPowerItem:BattItemPowerAdapter label:@"电源适配器" value:0];
+    [controller setPowerItem:BattItemPowerBattery label:@"电池" value:0];
 
-    [root addItem:ActionItem(controller, NSLocalizedString(@"Upgrade Daemon...", nil), @"u", BattItemUpgrade)];
-    [root addItem:ActionItem(controller, NSLocalizedString(@"Install Daemon...", nil), @"i", BattItemInstall)];
-    [root addItem:DisplayItem(controller, NSLocalizedString(@"Loading...", nil), BattItemState, NO)];
-    [root addItem:DisplayItem(controller, NSLocalizedString(@"Loading...", nil), BattItemCurrentLimit, NO)];
+    [root addItem:ActionItem(controller, @"升级守护进程…", @"u", BattItemUpgrade)];
+    [root addItem:ActionItem(controller, @"安装守护进程…", @"i", BattItemInstall)];
+    [root addItem:DisplayItem(controller, @"加载中…", BattItemState, NO)];
+    [root addItem:DisplayItem(controller, @"加载中…", BattItemCurrentLimit, NO)];
     NSMenuItem *nativeLimitNotice = DisplayItem(controller, @"", BattItemNativeLimitNotice, NO);
     nativeLimitNotice.hidden = YES;
     [root addItem:nativeLimitNotice];
     [root addItem:[NSMenuItem separatorItem]];
-    [root addItem:DisplayItem(controller, NSLocalizedString(@"Quick Limits", nil), BattItemQuickLimits, NO)];
+    [root addItem:DisplayItem(controller, @"快捷上限", BattItemQuickLimits, NO)];
 
     const NSInteger limits[] = {50, 60, 70, 80, 90};
     const BattMenuItem limitItems[] = {
@@ -215,108 +214,107 @@ void BattBuildMenu(BattMenuController *controller, NSString *version) {
     };
     for (NSUInteger index = 0; index < 5; index++) {
         NSInteger limit = limits[index];
-        NSString *title = [NSString stringWithFormat:NSLocalizedString(@"Set %ld%% Limit", nil), (long)limit];
+        NSString *title = [NSString stringWithFormat:@"设为 %ld%% 上限", (long)limit];
         NSString *key = [NSString stringWithFormat:@"%ld", (long)limit];
         [root addItem:ActionItem(controller, title, key, limitItems[index])];
     }
 
     [root addItem:[NSMenuItem separatorItem]];
-    [root addItem:DisplayItem(controller, NSLocalizedString(@"One-Time Charge", nil), BattItemChargeOnce, NO)];
-    [root addItem:ActionItem(controller, NSLocalizedString(@"Charge to Limit Now", nil), @"",
+    [root addItem:DisplayItem(controller, @"一次性充电", BattItemChargeOnce, NO)];
+    [root addItem:ActionItem(controller, @"立即充至上限", @"",
                               BattItemChargeOnceLimit)];
-    [root addItem:ActionItem(controller, NSLocalizedString(@"Charge to Full Once", nil), @"",
+    [root addItem:ActionItem(controller, @"充满一次", @"",
                               BattItemChargeOnceFull)];
     NSMenuItem *chargeOnceStatus = DisplayItem(controller, @"", BattItemChargeOnceStatus, NO);
     chargeOnceStatus.hidden = YES;
     [root addItem:chargeOnceStatus];
-    NSMenuItem *chargeOnceCancel = ActionItem(controller, NSLocalizedString(@"Cancel One-Time Charge", nil), @"",
+    NSMenuItem *chargeOnceCancel = ActionItem(controller, @"取消一次性充电", @"",
                                               BattItemChargeOnceCancel);
     chargeOnceCancel.hidden = YES;
     [root addItem:chargeOnceCancel];
 
     [root addItem:[NSMenuItem separatorItem]];
-    NSMenu *advanced = AddSubmenu(controller, root, NSLocalizedString(@"Advanced", nil), BattItemAdvanced);
-    NSMenu *magSafe = AddSubmenu(controller, advanced, NSLocalizedString(@"Control MagSafe LED", nil), BattItemMagSafe);
-    [magSafe addItem:ActionItem(controller, NSLocalizedString(@"Enable", nil), @"", BattItemMagSafeEnabled)];
-    [magSafe addItem:ActionItem(controller, NSLocalizedString(@"Disable", nil), @"", BattItemMagSafeDisabled)];
-    [magSafe addItem:ActionItem(controller, NSLocalizedString(@"Always-off", nil), @"", BattItemMagSafeAlwaysOff)];
+    NSMenu *advanced = AddSubmenu(controller, root, @"高级", BattItemAdvanced);
+    NSMenu *magSafe = AddSubmenu(controller, advanced, @"控制 MagSafe 指示灯", BattItemMagSafe);
+    [magSafe addItem:ActionItem(controller, @"开启", @"", BattItemMagSafeEnabled)];
+    [magSafe addItem:ActionItem(controller, @"关闭", @"", BattItemMagSafeDisabled)];
+    [magSafe addItem:ActionItem(controller, @"始终关闭", @"", BattItemMagSafeAlwaysOff)];
 
-    [advanced addItem:ActionItem(controller, NSLocalizedString(@"Prevent Idle Sleep when Charging", nil), @"",
+    [advanced addItem:ActionItem(controller, @"充电时防止闲置休眠", @"",
                                   BattItemPreventIdleSleep)];
-    [advanced addItem:ActionItem(controller, NSLocalizedString(@"Disable Charging before Sleep", nil), @"",
+    [advanced addItem:ActionItem(controller, @"休眠前停止充电", @"",
                                   BattItemDisableChargingPreSleep)];
     [advanced addItem:ActionItem(controller,
-                                  NSLocalizedString(@"Prevent System Sleep when Charging (Experimental)", nil), @"",
+                                  @"充电时阻止系统休眠（实验性）", @"",
                                   BattItemPreventSystemSleep)];
     [advanced addItem:ActionItem(controller,
-                                  NSLocalizedString(@"Prevent Sleep when Adapter is Disabled", nil), @"",
+                                  @"关闭适配器时阻止休眠", @"",
                                   BattItemPreventSleepOnAdapterDisable)];
     [advanced addItem:ActionItem(controller,
-                                  NSLocalizedString(@"No-drain Above Native Limit (Experimental)", nil), @"",
+                                  @"高于原生上限时不放电（实验性）", @"",
                                   BattItemNoDrain)];
-    NSMenu *forceDischarge = AddSubmenu(controller, advanced, NSLocalizedString(@"Force Discharge...", nil),
+    NSMenu *forceDischarge = AddSubmenu(controller, advanced, @"强制放电…",
                                         BattItemForceDischarge);
     NSMenuItem *forceDischargeCountdown = DisplayItem(controller, @"",
                                                        BattItemForceDischargeCountdown, NO);
     forceDischargeCountdown.hidden = YES;
     [forceDischarge addItem:forceDischargeCountdown];
-    [forceDischarge addItem:ActionItem(controller, NSLocalizedString(@"Stop Force Discharge", nil), @"",
+    [forceDischarge addItem:ActionItem(controller, @"停止强制放电", @"",
                                         BattItemForceDischargeStop)];
-    [forceDischarge addItem:ActionItem(controller, NSLocalizedString(@"Indefinitely", nil), @"",
+    [forceDischarge addItem:ActionItem(controller, @"无限期", @"",
                                         BattItemForceDischargeIndefinitely)];
     [forceDischarge addItem:[NSMenuItem separatorItem]];
-    [forceDischarge addItem:ActionItem(controller, NSLocalizedString(@"1 Hour", nil), @"",
+    [forceDischarge addItem:ActionItem(controller, @"1 小时", @"",
                                         BattItemForceDischarge1Hour)];
-    [forceDischarge addItem:ActionItem(controller, NSLocalizedString(@"2 Hours", nil), @"",
+    [forceDischarge addItem:ActionItem(controller, @"2 小时", @"",
                                         BattItemForceDischarge2Hours)];
-    [forceDischarge addItem:ActionItem(controller, NSLocalizedString(@"4 Hours", nil), @"",
+    [forceDischarge addItem:ActionItem(controller, @"4 小时", @"",
                                         BattItemForceDischarge4Hours)];
-    [forceDischarge addItem:ActionItem(controller, NSLocalizedString(@"8 Hours", nil), @"",
+    [forceDischarge addItem:ActionItem(controller, @"8 小时", @"",
                                         BattItemForceDischarge8Hours)];
 
     NSMenu *calibration = AddSubmenu(controller, advanced,
-                                     NSLocalizedString(@"Auto Calibration (Experimental)...", nil),
+                                     @"自动校准（实验性）…",
                                      BattItemAutoCalibration);
-    [calibration addItem:DisplayItem(controller, NSLocalizedString(@"Status: Idle", nil),
+    [calibration addItem:DisplayItem(controller, @"状态：空闲",
                                       BattItemCalibrationStatus, NO)];
-    [calibration addItem:ActionItem(controller, NSLocalizedString(@"Start", nil), @"", BattItemCalibrationStart)];
-    [calibration addItem:ActionItem(controller, NSLocalizedString(@"Pause", nil), @"", BattItemCalibrationPause)];
-    [calibration addItem:ActionItem(controller, NSLocalizedString(@"Resume", nil), @"", BattItemCalibrationResume)];
-    [calibration addItem:ActionItem(controller, NSLocalizedString(@"Cancel", nil), @"", BattItemCalibrationCancel)];
+    [calibration addItem:ActionItem(controller, @"开始", @"", BattItemCalibrationStart)];
+    [calibration addItem:ActionItem(controller, @"暂停", @"", BattItemCalibrationPause)];
+    [calibration addItem:ActionItem(controller, @"继续", @"", BattItemCalibrationResume)];
+    [calibration addItem:ActionItem(controller, @"取消", @"", BattItemCalibrationCancel)];
 
     [advanced addItem:[NSMenuItem separatorItem]];
-    NSString *versionTitle = [NSString stringWithFormat:@"%@ %@",
-                              NSLocalizedString(@"Version:", nil), version ?: @""];
+    NSString *versionTitle = [@"版本：" stringByAppendingString:version ?: @""];
     [advanced addItem:DisplayItem(controller, versionTitle, BattItemVersion, NO)];
-    [advanced addItem:ActionItem(controller, NSLocalizedString(@"Uninstall Daemon...", nil), @"", BattItemUninstall)];
+    [advanced addItem:ActionItem(controller, @"卸载守护进程…", @"", BattItemUninstall)];
 
     [root addItem:[NSMenuItem separatorItem]];
-    NSMenu *disableLimit = AddSubmenu(controller, root, NSLocalizedString(@"Disable Charge Limit", nil),
+    NSMenu *disableLimit = AddSubmenu(controller, root, @"关闭充电上限",
                                       BattItemDisableLimit);
     NSMenuItem *disableCountdown = DisplayItem(controller, @"",
                                                 BattItemDisableLimitCountdown, NO);
     disableCountdown.hidden = YES;
     [disableLimit addItem:disableCountdown];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"Indefinitely", nil), @"d",
+    [disableLimit addItem:ActionItem(controller, @"无限期", @"d",
                                       BattItemDisableLimitIndefinitely)];
     [disableLimit addItem:[NSMenuItem separatorItem]];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"1 Hour", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"1 小时", @"",
                                       BattItemDisableLimit1Hour)];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"2 Hours", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"2 小时", @"",
                                       BattItemDisableLimit2Hours)];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"4 Hours", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"4 小时", @"",
                                       BattItemDisableLimit4Hours)];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"8 Hours", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"8 小时", @"",
                                       BattItemDisableLimit8Hours)];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"12 Hours", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"12 小时", @"",
                                       BattItemDisableLimit12Hours)];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"24 Hours", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"24 小时", @"",
                                       BattItemDisableLimit24Hours)];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"2 Days", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"2 天", @"",
                                       BattItemDisableLimit2Days)];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"3 Days", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"3 天", @"",
                                       BattItemDisableLimit3Days)];
-    [disableLimit addItem:ActionItem(controller, NSLocalizedString(@"7 Days", nil), @"",
+    [disableLimit addItem:ActionItem(controller, @"7 天", @"",
                                       BattItemDisableLimit7Days)];
-    [root addItem:ActionItem(controller, NSLocalizedString(@"Quit Menubar App", nil), @"q", BattItemQuit)];
+    [root addItem:ActionItem(controller, @"退出菜单栏应用", @"q", BattItemQuit)];
 }

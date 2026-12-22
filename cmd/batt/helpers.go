@@ -58,7 +58,7 @@ func parseIntArg(args []string, valueName string) (int, error) {
 // formatRestoreDelay renders a countdown at minute granularity.
 func formatRestoreDelay(d time.Duration) string {
 	if d < time.Minute {
-		return "less than a minute"
+		return "不到一分钟"
 	}
 
 	return d.Round(time.Minute).String()
@@ -79,31 +79,31 @@ func newEnableDisableCommand(
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "enable",
-			Short: "Enable " + short,
+			Short: "启用" + short,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				ret, err := enableFunc()
 				if err != nil {
-					return fmt.Errorf("failed to enable %s: %v", use, err)
+					return fmt.Errorf("启用 %s 失败：%v", use, err)
 				}
 				if ret != "" {
 					slog.Info(fmt.Sprintf("daemon responded: %s", ret))
 				}
-				slog.Info(fmt.Sprintf("successfully enabled %s", use))
+				slog.Info(fmt.Sprintf("已启用 %s", use))
 				return nil
 			},
 		},
 		&cobra.Command{
 			Use:   "disable",
-			Short: "Disable " + short,
+			Short: "停用" + short,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				ret, err := disableFunc()
 				if err != nil {
-					return fmt.Errorf("failed to disable %s: %v", use, err)
+					return fmt.Errorf("停用 %s 失败：%v", use, err)
 				}
 				if ret != "" {
 					slog.Info(fmt.Sprintf("daemon responded: %s", ret))
 				}
-				slog.Info(fmt.Sprintf("successfully disabled %s", use))
+				slog.Info(fmt.Sprintf("已停用 %s", use))
 				return nil
 			},
 		},

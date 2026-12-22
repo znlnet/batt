@@ -16,20 +16,16 @@ func NewCalibrationCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "calibration",
 		Aliases: []string{"calibrate", "cali"},
-		Short:   "Manage battery auto-calibration workflow",
-		Long:    "Start, monitor, and control the multi-phase battery auto-calibration (discharge -> charge -> hold -> post-hold discharge -> restore).",
+		Short:   "管理电池自动校准",
+		Long:    "启动、查看和管理多阶段电池自动校准。",
 		GroupID: gAdvanced,
 	}
 
 	// start
 	startCmd := &cobra.Command{
 		Use:   "start",
-		Short: "Start a new calibration session using current config thresholds",
-		Long: `Start a new calibration session using the current thresholds.
-
-batt prevents idle sleep until calibration completes, is cancelled, or fails.
-Closing the lid or explicitly choosing Sleep can still force sleep, so keep the
-lid open during calibration.`,
+		Short: "按当前配置开始校准",
+		Long: "按当前阈值开始校准。期间会阻止闲置睡眠，但合盖和手动睡眠仍可能中断校准，请保持开盖。",
 		RunE: func(_ *cobra.Command, _ []string) error {
 			_, err := apiClient.StartCalibration()
 			if err != nil {
@@ -44,13 +40,13 @@ lid open during calibration.`,
 	// pause
 	pauseCmd := &cobra.Command{
 		Use:   "pause",
-		Short: "Pause an in-progress calibration",
+		Short: "暂停校准",
 		RunE: func(_ *cobra.Command, _ []string) error {
 			_, err := apiClient.PauseCalibration()
 			if err != nil {
 				return fmt.Errorf("failed to pause calibration: %w", err)
 			}
-			fmt.Println("Calibration paused.")
+			fmt.Println("已暂停校准。")
 			return nil
 		},
 	}
@@ -58,13 +54,13 @@ lid open during calibration.`,
 	// resume
 	resumeCmd := &cobra.Command{
 		Use:   "resume",
-		Short: "Resume a paused calibration",
+		Short: "继续校准",
 		RunE: func(_ *cobra.Command, _ []string) error {
 			_, err := apiClient.ResumeCalibration()
 			if err != nil {
 				return fmt.Errorf("failed to resume calibration: %w", err)
 			}
-			fmt.Println("Calibration resumed.")
+			fmt.Println("已继续校准。")
 			return nil
 		},
 	}
@@ -72,13 +68,13 @@ lid open during calibration.`,
 	// cancel
 	cancelCmd := &cobra.Command{
 		Use:   "cancel",
-		Short: "Cancel (abort) the calibration and restore original limits",
+		Short: "取消校准并恢复原有设置",
 		RunE: func(_ *cobra.Command, _ []string) error {
 			_, err := apiClient.CancelCalibration()
 			if err != nil {
 				return fmt.Errorf("failed to cancel calibration: %w", err)
 			}
-			fmt.Println("Calibration canceled and state restored.")
+			fmt.Println("已取消校准并恢复原有状态。")
 			return nil
 		},
 	}
@@ -86,7 +82,7 @@ lid open during calibration.`,
 	// status
 	statusCmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show current calibration status",
+		Short: "查看校准状态",
 		RunE: func(_ *cobra.Command, _ []string) error {
 			tr, err := apiClient.GetTelemetry(false, true)
 			if err != nil {
@@ -104,10 +100,8 @@ lid open during calibration.`,
 	// discharge-threshold
 	dischargeThresholdCmd := &cobra.Command{
 		Use:   "discharge-threshold <percentage>",
-		Short: "Set the calibration discharge threshold percentage",
-		Long: `Set the battery discharge threshold percentage for calibration.
-The calibration will discharge the battery to this level before starting the charge phase.
-Must be between 10 and 50 percent. Default is 15%.`,
+		Short: "设置校准放电阈值（百分比）",
+		Long: "设置校准时的放电阈值（10 至 50）。",
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			var threshold int
@@ -129,9 +123,8 @@ Must be between 10 and 50 percent. Default is 15%.`,
 	// hold-duration
 	holdDurationCmd := &cobra.Command{
 		Use:   "hold-duration <minutes>",
-		Short: "Set the calibration hold duration in minutes",
-		Long: `Set the duration to hold at 100% charge during calibration.
-Must be between 10 and 1440 minutes (24 hours). Default is 120 minutes.`,
+		Short: "设置校准时满电保持时间（分钟）",
+		Long: "设置校准时维持满电的分钟数（10 至 1440）。",
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			var minutes int
@@ -156,22 +149,22 @@ Must be between 10 and 1440 minutes (24 hours). Default is 120 minutes.`,
 
 func printCalibrationStatus(st *calibration.Status) {
 	bold := func(format string, a ...interface{}) string { return color.New(color.Bold).Sprintf(format, a...) }
-	fmt.Printf("Phase: %s\n", bold("%s", string(st.Phase)))
-	fmt.Printf("Charge: %s\n", bold("%d%%", st.ChargePercent))
-	fmt.Printf("Plugged In: %v\n", st.PluggedIn)
+	fmt.Printf("阶段：%s\n", bold("%s", string(st.Phase)))
+	fmt.Printf("电量：%s\n", bold("%d%%", st.ChargePercent))
+	fmt.Printf("已接电源：%v\n", st.PluggedIn)
 	if st.Phase == calibration.PhaseHold && st.RemainingHoldSecs > 0 {
-		fmt.Printf("Hold Remaining: %s\n", bold("%dm%ds", st.RemainingHoldSecs/60, st.RemainingHoldSecs%60))
+		fmt.Printf("剩余保持时间：%s\n", bold("%dm%ds", st.RemainingHoldSecs/60, st.RemainingHoldSecs%60))
 	}
 	if st.TargetPercent > 0 && st.Phase == calibration.PhasePostHold {
-		fmt.Printf("Discharge Target: %s\n", bold("%d%%", st.TargetPercent))
+		fmt.Printf("放电目标：%s\n", bold("%d%%", st.TargetPercent))
 	}
 	if !st.StartedAt.IsZero() {
-		fmt.Printf("Started: %s (%s ago)\n", st.StartedAt.Format(time.RFC3339), time.Since(st.StartedAt).Round(time.Second))
+		fmt.Printf("开始时间：%s（%s 前）\n", st.StartedAt.Format(time.RFC3339), time.Since(st.StartedAt).Round(time.Second))
 	}
-	fmt.Printf("Paused: %v\n", st.Paused)
-	fmt.Printf("Can Pause: %v  Can Cancel: %v\n", st.CanPause, st.CanCancel)
+	fmt.Printf("已暂停：%v\n", st.Paused)
+	fmt.Printf("可暂停：%v  可取消：%v\n", st.CanPause, st.CanCancel)
 	if st.Message != "" {
-		fmt.Printf("Message: %s\n", st.Message)
+		fmt.Printf("消息：%s\n", st.Message)
 	}
 	// Raw JSON (debug flag maybe later). For now always show if error phase.
 	if st.Message != "" {

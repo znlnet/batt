@@ -137,26 +137,26 @@ func (c *menuController) refreshOnOpen() {
 	c.calibrationThreshold = conf.CalibrationDischargeThreshold()
 	c.updateChargeOnce(conf, currentCharge)
 	c.updateNativeLimitNotice(batteryInfo)
-	c.menu.setTitle(itemCurrentLimit, fmt.Sprintf(tr("Current Limit: %d%%"), conf.UpperLimit()))
+	c.menu.setTitle(itemCurrentLimit, fmt.Sprintf("当前上限：%d%%", conf.UpperLimit()))
 	for _, item := range quickLimitItems {
 		c.menu.setChecked(item, quickLimitForItem(item) == conf.UpperLimit())
 	}
 
-	state := "Not Charging"
+	state := "未充电"
 	switch batteryInfo.State {
 	case powerinfo.Charging:
-		state = "Charging"
+		state = "充电中"
 	case powerinfo.Discharging:
 		if batteryInfo.ChargeRate != 0 {
-			state = "Discharging"
+			state = "放电中"
 		}
 	case powerinfo.Full:
-		state = "Full"
+		state = "已充满"
 	}
 	if capabilities.ChargeControlMode == compatibility.ChargeControlLegacy && !allowsCharging && isPluggedIn && conf.UpperLimit() < 100 && currentCharge < conf.LowerLimit() {
-		state = "Will Charge Soon"
+		state = "即将充电"
 	}
-	c.menu.setTitle(itemState, fmt.Sprintf(tr("State: %s"), tr(state)))
+	c.menu.setTitle(itemState, "状态："+state)
 
 	c.updateMagSafeChecks(conf.ControlMagSafeLED())
 	c.menu.setChecked(itemPreventIdleSleep, conf.PreventIdleSleep())
@@ -228,7 +228,7 @@ func (c *menuController) updateDisableSchedule(conf config.Config) {
 	c.menu.setHidden(itemDisableLimitCountdown, !scheduled)
 
 	if !scheduled {
-		c.menu.setTooltip(itemDisableLimit, tr(disableLimitTooltip))
+		c.menu.setTooltip(itemDisableLimit, disableLimitTooltip)
 		c.updateChargeOnceControls()
 		return
 	}
@@ -239,8 +239,8 @@ func (c *menuController) updateDisableSchedule(conf config.Config) {
 		itemDisableLimitCountdown,
 		temporaryDisableCountdownTitle(conf.PreDisableLimit(), time.Until(until)),
 	)
-	c.menu.setTooltip(itemDisableLimit, tr(disableLimitScheduledTooltip))
-	c.menu.setTooltip(itemDisableLimitCountdown, tr(disableLimitScheduledTooltip))
+	c.menu.setTooltip(itemDisableLimit, disableLimitScheduledTooltip)
+	c.menu.setTooltip(itemDisableLimitCountdown, disableLimitScheduledTooltip)
 	c.updateChargeOnceControls()
 }
 
@@ -250,7 +250,7 @@ func (c *menuController) updateAdapterDisableSchedule(conf config.Config) {
 	c.menu.setHidden(itemForceDischargeCountdown, !c.adapterDisableScheduled)
 
 	if !c.adapterDisableScheduled {
-		c.menu.setTooltip(itemForceDischarge, tr(forceDischargeTooltip))
+		c.menu.setTooltip(itemForceDischarge, forceDischargeTooltip)
 		c.updateForceDischargeControls()
 		c.updateChargeOnceControls()
 		return
@@ -258,8 +258,8 @@ func (c *menuController) updateAdapterDisableSchedule(conf config.Config) {
 
 	c.menu.setEnabled(itemCalibrationStart, false)
 	c.menu.setTitle(itemForceDischargeCountdown, temporaryAdapterDisableCountdownTitle(time.Until(until)))
-	c.menu.setTooltip(itemForceDischarge, tr(forceDischargeScheduledTooltip))
-	c.menu.setTooltip(itemForceDischargeCountdown, tr(forceDischargeScheduledTooltip))
+	c.menu.setTooltip(itemForceDischarge, forceDischargeScheduledTooltip)
+	c.menu.setTooltip(itemForceDischargeCountdown, forceDischargeScheduledTooltip)
 	c.updateForceDischargeControls()
 	c.updateChargeOnceControls()
 }
@@ -314,7 +314,7 @@ func (c *menuController) updateForceDischargeControls() {
 
 func (c *menuController) setStateError(message string, err error) {
 	slog.Error(message, "error", err)
-	c.menu.setTitle(itemState, tr("State: Error"))
+	c.menu.setTitle(itemState, "状态：错误")
 	c.menu.setHidden(itemNativeLimitNotice, true)
 }
 
@@ -335,11 +335,11 @@ func nativeLimitNotice(mode compatibility.ChargeControlMode, upperLimit, current
 	}
 	switch {
 	case batteryInfo.FullChargeOverrideAtFull(currentCharge):
-		return tr("Battery full; waiting for macOS"), tr(powerinfo.FullChargeOverrideAtFullNotice), true
+		return "电池已满，等待 macOS 响应", powerinfo.FullChargeOverrideAtFullNotice, true
 	case batteryInfo.FullChargeOverrideActive():
-		return tr("Limit paused by macOS"), tr(fullChargeOverrideTooltip), true
+		return "上限被 macOS 暂停", fullChargeOverrideTooltip, true
 	case batteryInfo.ChargeLimitPendingActive():
-		return tr("Waiting for macOS to apply limit"), tr(powerinfo.ChargeLimitPendingNotice), true
+		return "等待 macOS 应用上限", powerinfo.ChargeLimitPendingNotice, true
 	default:
 		return "", "", false
 	}
@@ -389,9 +389,9 @@ func (c *menuController) setCompatibility(installed bool, capabilities compatibi
 	c.menu.setHidden(itemUninstall, !installed)
 	c.menu.setHidden(itemDisableLimit, !usable)
 	if installed {
-		c.menu.setTooltip(itemQuit, tr(quitTooltipInstalled))
+		c.menu.setTooltip(itemQuit, quitTooltipInstalled)
 	} else {
-		c.menu.setTooltip(itemQuit, tr(quitTooltipNotInstalled))
+		c.menu.setTooltip(itemQuit, quitTooltipNotInstalled)
 	}
 }
 
@@ -405,9 +405,9 @@ func (c *menuController) updateTelemetry() {
 	}
 	if telemetry.Power != nil {
 		calculations := telemetry.Power.Calculations
-		c.menu.setPower(itemPowerSystem, tr("System"), calculations.SystemPower)
-		c.menu.setPower(itemPowerAdapter, tr("Adapter"), calculations.ACPower)
-		c.menu.setPower(itemPowerBattery, tr("Battery"), calculations.BatteryPower)
+		c.menu.setPower(itemPowerSystem, "系统", calculations.SystemPower)
+		c.menu.setPower(itemPowerAdapter, "电源适配器", calculations.ACPower)
+		c.menu.setPower(itemPowerBattery, "电池", calculations.BatteryPower)
 	}
 	if telemetry.Calibration != nil {
 		c.updateCalibration(telemetry.Calibration)
@@ -419,11 +419,11 @@ func (c *menuController) updateCalibration(status *calibration.Status) {
 	isIdle := status.Phase == calibration.PhaseIdle
 	switch {
 	case isIdle:
-		c.menu.setTitle(itemAutoCalibration, tr("Auto Calibration (Experimental)..."))
+		c.menu.setTitle(itemAutoCalibration, "自动校准（实验性）…")
 	case status.Paused:
-		c.menu.setTitle(itemAutoCalibration, tr("Auto Calibration (Experimental) Paused..."))
+		c.menu.setTitle(itemAutoCalibration, "自动校准（实验性）已暂停…")
 	default:
-		c.menu.setTitle(itemAutoCalibration, tr("Auto Calibration (Experimental) In Progress..."))
+		c.menu.setTitle(itemAutoCalibration, "自动校准（实验性）进行中…")
 	}
 
 	c.menu.setEnabled(itemCalibrationStart, canStartCalibration(status.Phase, c.disableScheduled, c.adapterDisableScheduled))
@@ -527,28 +527,28 @@ func canStartForceDischarge(phase calibration.Phase, adapterDisableScheduled boo
 func (c *menuController) calibrationStatusTitle(status *calibration.Status) (string, bool) {
 	switch status.Phase {
 	case calibration.PhaseIdle:
-		return tr("Status: Idle"), true
+		return "状态：空闲", true
 	case calibration.PhaseDischarge:
-		return fmt.Sprintf(tr("Status: Discharging (%d%% → %d%%)"), status.ChargePercent, c.calibrationThreshold), true
+		return fmt.Sprintf("状态：放电中（%d%% → %d%%）", status.ChargePercent, c.calibrationThreshold), true
 	case calibration.PhaseCharge:
-		return fmt.Sprintf(tr("Status: Charging (%d%% → 100%%)"), status.ChargePercent), true
+		return fmt.Sprintf("状态：充电中（%d%% → 100%%）", status.ChargePercent), true
 	case calibration.PhaseHold:
 		hours := status.RemainingHoldSecs / 3600
 		minutes := (status.RemainingHoldSecs % 3600) / 60
 		seconds := status.RemainingHoldSecs % 60
-		return fmt.Sprintf(tr("Status: Holding (%02d:%02d:%02d left)"), hours, minutes, seconds), true
+		return fmt.Sprintf("状态：保持中（剩余 %02d:%02d:%02d）", hours, minutes, seconds), true
 	case calibration.PhasePostHold:
 		if status.TargetPercent > 0 {
-			return fmt.Sprintf(tr("Status: Discharging (%d%% → %d%%)"), status.ChargePercent, status.TargetPercent), true
+			return fmt.Sprintf("状态：放电中（%d%% → %d%%）", status.ChargePercent, status.TargetPercent), true
 		}
-		return tr("Status: Discharging to previous limit..."), true
+		return "状态：正在放电至先前上限…", true
 	case calibration.PhaseRestore:
-		return tr("Status: Restoring settings..."), true
+		return "状态：正在恢复设置…", true
 	case calibration.PhaseError:
 		if status.Message != "" {
-			return tr("Status: Error -") + " " + status.Message, true
+			return "状态：错误 — " + status.Message, true
 		}
-		return tr("Status: Error"), true
+		return "状态：错误", true
 	default:
 		return "", false
 	}

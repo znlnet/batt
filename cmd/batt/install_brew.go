@@ -18,7 +18,7 @@ func NewInstallCommand() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().Bool("allow-non-root-access", false, "Allow non-root users to access batt daemon.")
+	cmd.Flags().Bool("allow-non-root-access", false, "允许非 root 用户访问守护进程。")
 
 	return cmd
 }

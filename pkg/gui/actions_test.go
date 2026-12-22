@@ -37,9 +37,9 @@ func TestTemporaryAdapterDisableCountdownTitle(t *testing.T) {
 		remaining time.Duration
 		want      string
 	}{
-		{remaining: 2*time.Hour + time.Minute, want: "Restores power adapter in 2h 1m"},
-		{remaining: 30 * time.Second, want: "Restores power adapter in 1m"},
-		{remaining: 0, want: "Restoring power adapter…"},
+		{remaining: 2*time.Hour + time.Minute, want: "恢复外接电源还需 2 小时 1 分钟"},
+		{remaining: 30 * time.Second, want: "恢复外接电源还需 1 分钟"},
+		{remaining: 0, want: "正在恢复外接电源…"},
 	}
 	for _, tt := range tests {
 		if got := temporaryAdapterDisableCountdownTitle(tt.remaining); got != tt.want {
@@ -54,10 +54,10 @@ func TestTemporaryDisableCountdownTitle(t *testing.T) {
 		remaining time.Duration
 		want      string
 	}{
-		{name: "days", remaining: 7 * 24 * time.Hour, want: "Restores to 80% in 7d"},
-		{name: "composite", remaining: 49*time.Hour + time.Minute, want: "Restores to 80% in 2d 1h 1m"},
-		{name: "rounds up partial minute", remaining: 30 * time.Second, want: "Restores to 80% in 1m"},
-		{name: "elapsed", remaining: 0, want: "Restoring 80% limit…"},
+		{name: "days", remaining: 7 * 24 * time.Hour, want: "恢复至 80% 还需 7 天"},
+		{name: "composite", remaining: 49*time.Hour + time.Minute, want: "恢复至 80% 还需 2 天 1 小时 1 分钟"},
+		{name: "rounds up partial minute", remaining: 30 * time.Second, want: "恢复至 80% 还需 1 分钟"},
+		{name: "elapsed", remaining: 0, want: "正在恢复 80% 上限…"},
 	}
 
 	for _, tt := range tests {
@@ -74,12 +74,12 @@ func TestChargeOnceLimitTitle(t *testing.T) {
 		limit int
 		want  string
 	}{
-		{limit: 70, want: "Charge to 70% Now"},
-		{limit: 50, want: "Charge to 50% Now"},
+		{limit: 70, want: "立即充至 70%"},
+		{limit: 50, want: "立即充至 50%"},
 		// Without a limit there is nothing to charge to, so the item keeps a
 		// neutral label until the daemon reports one.
-		{limit: 100, want: "Charge to Limit Now"},
-		{limit: 0, want: "Charge to Limit Now"},
+		{limit: 100, want: "立即充至上限"},
+		{limit: 0, want: "立即充至上限"},
 	}
 
 	for _, tt := range tests {
@@ -95,9 +95,9 @@ func TestChargeOnceStatusTitle(t *testing.T) {
 		currentCharge int
 		want          string
 	}{
-		{target: 70, currentCharge: 58, want: "Charging to 70%, now 58%"},
-		{target: 100, currentCharge: 71, want: "Charging to 100%, now 71%"},
-		{target: 100, currentCharge: 0, want: "Charging to 100%…"},
+		{target: 70, currentCharge: 58, want: "正在充至 70%，当前 58%"},
+		{target: 100, currentCharge: 71, want: "正在充至 100%，当前 71%"},
+		{target: 100, currentCharge: 0, want: "正在充至 100%…"},
 	}
 
 	for _, tt := range tests {
