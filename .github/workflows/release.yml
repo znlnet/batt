@@ -1,5 +1,7 @@
 name: 同步并发布简体中文版
 on:
+  schedule:
+    - cron: '23 */6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +15,7 @@ jobs:
     outputs:
       tag: ${{ steps.check.outputs.tag }}
     steps:
-      - name: 仅构建一次 v0.10.0 菜单栏试用版
+      - name: 仅接受更高版本的正式 Release
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,10 +44,8 @@ jobs:
           if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag):
               raise SystemExit('Unexpected upstream tag')
           releases = [r for page in json.load(open('ours.json')) for r in page]
-          if tag != 'v0.10.0':
-              raise SystemExit('Upstream changed. Review before preview.')
-          if not any(r['tag_name'] == 'v0.10.0-zh-CN-motion.1' and not r['draft'] for r in releases):
-              print('菜单栏动效试用版', tag)
+          if newer(tag, releases):
+              print('新正式版', tag)
               with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
                   print('tag='+tag, file=f)
           else:
@@ -114,7 +114,7 @@ jobs:
           mkdir -p image out
           cp -R bin/batt.app image/
           ln -s /Applications image/Applications
-          name="batt-$TAG-zh-CN-motion.1-darwin-arm64"
+          name="batt-$TAG-zh-CN-darwin-arm64"
           hdiutil create -volname batt -srcfolder image -format UDZO "out/$name.dmg"
           mkdir cli
           cp bin/batt LICENSE* README.md UPSTREAM_VERSION cli/
@@ -150,10 +150,10 @@ jobs:
           (cd "$dist" && sha256sum -c SHA256SUMS)
           test "$(gh api repos/charlie0129/batt/releases/latest --jq .tag_name)" = "$TAG"
           test "$(gh api repos/$GITHUB_REPOSITORY/commits/master --jq .sha)" = "$commit"
-          release="$TAG-zh-CN-motion.1"
+          release="$TAG-zh-CN"
           if ! gh release view "$release" >/dev/null 2>&1; then
-            gh release create "$release" --draft --prerelease --target "$commit" --title "batt $TAG 简体中文 · 菜单栏动效试用版 1" --notes "点击菜单栏图标 → 菜单栏图标，选择智能动效（默认）、持续流光或静态模式，可单独开启电量百分比。绿色闪电表示充电，插头表示已接电未充电，橙色下箭头表示接电放电。试用版与正式版共用相同的守护进程版本。非官方简体中文版，适用于 Apple 芯片 MacBook。图形界面请下载 DMG，命令行请下载 tar.gz。仅临时签名，未经 Apple 公证。上游说明 https://github.com/charlie0129/batt/releases/tag/$TAG"
+            gh release create "$release" --draft --target "$commit" --title "batt $TAG 简体中文版" --notes "非官方简体中文版，适用于 Apple 芯片 MacBook。图形界面请下载 DMG，命令行请下载 tar.gz。仅临时签名，未经 Apple 公证。上游说明 https://github.com/charlie0129/batt/releases/tag/$TAG"
           fi
           test "$(gh release view "$release" --json isDraft --jq .isDraft)" = true
           gh release upload "$release" "$dist"/*.dmg "$dist"/*.tar.gz "$dist/SHA256SUMS" --clobber
-          gh release edit "$release" --target "$commit" --draft=false --prerelease
+          gh release edit "$release" --target "$commit" --draft=false --latest
