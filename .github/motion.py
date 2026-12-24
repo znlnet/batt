@@ -344,11 +344,44 @@ for name, contents in [('motion_policy.h',policy), ('batt_motion.h',header), ('b
         raise RuntimeError(f'Upstream filename collision: {name}')
     path.write_text(contents)
 readme = Path('README.md')
-if '## 菜单栏图标' not in readme.read_text():
-    readme.write_text(readme.read_text().replace('## 安装与升级','''## 菜单栏图标
+section = '''## 菜单栏图标
 
-点击顶部电池图标，进入「菜单栏图标」切换模式。默认使用智能动效，仅在状态变化时播放约 0.66 秒。持续流光在充电时每 4 秒扫过一次，静态模式关闭动画。系统开启「减弱动态效果」时暂停所有动效。电量百分比默认关闭，选项会保存在本机。
+**绿色闪电表示正在充电，插头表示已接电源但没有充电。** 例如，充电上限设为 80% 时，电量达到上限后，闪电会变成插头。拔掉电源后，图标只显示电池和剩余电量。
 
-绿色闪电表示正在充电，插头表示接电未充电，普通电池表示电池供电。电量不超过 20% 且未接电时变红。检测到外接电源但电池仍在放电时显示橙色下箭头。系统若在强制放电时隐藏了外接电源，图标可能显示普通电池。感叹号表示无法读取电池。悬停可查看状态及守护进程提示。
+![菜单栏动效预览：从绿色闪电切换到插头，再切换到电池供电](.github/batt-motion.svg)
 
-## 安装与升级'''))
+*动图用模拟电量循环演示三种常见状态。上方是菜单栏中的实际显示尺寸，下方是放大示意。可在 [动效试用版](https://github.com/znlnet/batt/releases/tag/v0.10.0-zh-CN-motion.1) 中体验。*
+
+### 图标状态
+
+| 图标 | 状态 | 含义 |
+| --- | --- | --- |
+| 绿色闪电 | 正在充电 | 电池正在充电，即使电量较低也优先显示闪电。 |
+| 插头 | 接电未充电 | 已连接电源，电池可能已达到充电上限、暂停充电或已充满。 |
+| 普通电池 | 电池供电 | 未检测到外接电源，填充比例表示剩余电量。 |
+| 橙色向下箭头 | 接电放电 | 检测到外接电源，但电池仍在放电，例如开启了强制放电。 |
+| 红色电池 | 低电量 | 未接电源且电量不超过 20%。 |
+| 感叹号 | 状态未知 | 暂时无法读取电池信息，图标会隐藏电量和百分比。 |
+
+插头和普通电池会随菜单栏背景自动切换黑白。将指针停在图标上可查看电量、供电状态和守护进程提示。强制放电时，如果 macOS 没有报告外接电源，图标会按电池供电状态显示。
+
+### 切换动效和电量百分比
+
+点击 Mac 顶部的 batt 图标，打开 **「菜单栏图标」** 子菜单。
+
+- **智能动效（默认）**　状态切换时播放约 0.66 秒的短动画，随后保持静止。
+- **持续流光**　保留切换动画，充电期间每 4 秒播放一次流光，停止充电后不再循环。
+- **静态模式**　关闭动画，图标、颜色和电量仍会随状态更新。
+
+勾选 **「显示电量百分比」** 即可在图标旁显示数字。此选项默认关闭，可与任一模式搭配。设置会保存在本机。开启 macOS 的「减弱动态效果」后，所有模式都会暂停动画。
+
+'''
+text = readme.read_text()
+anchor = '## 安装与升级'
+heading = '## 菜单栏图标'
+if text.count(anchor) != 1 or text.count(heading) > 1:
+    raise RuntimeError('Unexpected Chinese README structure')
+start = text.index(heading) if heading in text else text.index(anchor)
+if start > text.index(anchor):
+    raise RuntimeError('Unexpected Chinese README section order')
+readme.write_text(text[:start] + section + text[text.index(anchor):])
