@@ -1,8 +1,10 @@
 #import <Cocoa/Cocoa.h>
+#import "batt_motion.h"
 
 #include "native.h"
 
 @interface BattMenuController : NSObject <NSMenuDelegate>
+@property(nonatomic, retain) BattMotion *motion;
 @property(nonatomic, assign) uintptr_t handle;
 @property(nonatomic, retain) NSStatusItem *statusItem;
 @property(nonatomic, retain) NSMenu *menu;

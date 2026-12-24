@@ -1,7 +1,7 @@
 package gui
 
 /*
-#cgo LDFLAGS: -framework Cocoa -framework ServiceManagement -framework CoreFoundation
+#cgo LDFLAGS: -framework IOKit -framework Cocoa -framework ServiceManagement -framework CoreFoundation
 #include <stdlib.h>
 #include "native.h"
 */

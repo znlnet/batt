@@ -60,12 +60,15 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
         BattBuildMenu(self, version);
         BattApplyTooltips(self);
         _statusItem.menu = _menu;
+        _motion = [[BattMotion alloc] initWithItem:_statusItem menu:_menu];
         [self setStatusIconInstalled:NO capable:NO needsUpgrade:NO];
     }
     return self;
 }
 
 - (void)dealloc {
+    [_motion stop];
+    [_motion release];
     [_timer invalidate];
     [_timer release];
     _menu.delegate = nil;
@@ -109,6 +112,7 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
             break;
     }
     battMenuAction(_handle, identifier, sender.state == NSControlStateValueOn);
+    [_motion refresh];
 }
 
 - (void)noop:(NSMenuItem *)sender {
@@ -118,6 +122,7 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
 - (void)menuWillOpen:(NSMenu *)menu {
     (void)menu;
     battMenuWillOpen(_handle);
+    [_motion refresh];
     self.timer = [NSTimer timerWithTimeInterval:BattMenuUpdateInterval
                                         target:self
                                       selector:@selector(timerTick:)
@@ -140,6 +145,11 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
 - (void)setStatusIconInstalled:(BOOL)installed
                        capable:(BOOL)capable
                   needsUpgrade:(BOOL)needsUpgrade {
+    if (_motion) {
+        _motion.warning = !installed ? @"守护进程未安装或不可用" : !capable ? @"本机不支持充电控制" : needsUpgrade ? @"守护进程需要升级" : nil;
+        [_motion refresh];
+        return;
+    }
     NSString *symbol = @"minus.plus.batteryblock";
     NSString *description = @"batt 图标";
     if (!installed) {
