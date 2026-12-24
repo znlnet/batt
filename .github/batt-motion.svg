@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="620" height="228" viewBox="0 0 620 228" role="img" aria-labelledby="title">
+  <title id="title">batt 菜单栏模拟演示：正在充电、已接电源未充电、正在使用电池</title>
+  <style>
+    text { font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; fill:#f9fcff }
+    .name {font-size:27px;font-weight:700} .detail {font-size:17px;fill:#b5c5d3}
+    .plug,.battery {opacity:0}
+    @media (prefers-reduced-motion: no-preference) {
+      .charge,.plug,.battery {animation:scene 6s step-end infinite}
+      .plug {animation-delay:2s} .battery {animation-delay:4s}
+      .bolt {transform-origin:12px 7px;animation:beat 6s ease-out infinite}
+      .shine {animation:flow 6s ease-in-out infinite}
+      .pin {animation:drop 6s 2s ease-out infinite}
+    }
+    @keyframes scene {0%{opacity:1}33.33333%,100%{opacity:0}}
+    @keyframes beat {0%{transform:scale(.85)}4%{transform:scale(1.10)}10%,100%{transform:scale(1)}}
+    @keyframes flow {0%{transform:translateX(-9px);opacity:0}3%{opacity:.72}9%,100%{transform:translateX(24px);opacity:0}}
+    @keyframes drop {0%{transform:translateY(2px);opacity:0}7%,100%{transform:translateY(0);opacity:1}}
+  </style>
+  <defs>
+    <g id="shell" fill="currentColor">
+      <rect x=".65" y=".65" width="21.7" height="12.7" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M23.5 4.8q2.8 2.2 0 4.4Z"/>
+    </g>
+    <clipPath id="level"><rect x="2.5" y="2.5" width="11.34" height="9" rx="1.2"/></clipPath>
+    <g id="charging" color="#4de78b">
+      <use xlink:href="#shell"/>
+      <g clip-path="url(#level)">
+        <rect width="23" height="14" fill="currentColor" opacity=".52"/>
+        <path class="shine" opacity="0" d="M0 12 4 2h4L4 12Z" fill="white"/>
+      </g>
+      <path class="bolt" d="M12.8 1.7 7.8 7.8H11l-1 4.5 5.5-6.5h-3.6Z" fill="currentColor" stroke="#17232e" stroke-width="1.6" paint-order="stroke" stroke-linejoin="round"/>
+    </g>
+    <g id="connected" color="#f8fbff">
+      <use xlink:href="#shell"/>
+      <rect x="2.5" y="2.5" width="14.4" height="9" rx="1.2" fill="currentColor" opacity=".52"/>
+      <path class="pin" d="M8 5H9V2.6h1.5V5h2V2.6H14V5h1v1.5q0 2.8-2.7 3.4v1.8h-1.6V9.9Q8 9.3 8 6.5Z" fill="currentColor" stroke="#17232e" stroke-width="1.6" paint-order="stroke" stroke-linejoin="round"/>
+    </g>
+    <g id="unplugged" color="#f8fbff">
+      <use xlink:href="#shell"/>
+      <rect x="2.5" y="2.5" width="10.08" height="9" rx="1.2" fill="currentColor" opacity=".94"/>
+    </g>
+  </defs>
+  <rect width="620" height="228" fill="#17232e"/>
+  <rect width="620" height="38" fill="#253443"/>
+  <text x="24" y="24" font-size="14">batt　 /　菜单栏预览</text>
+  <text x="523" y="24" font-size="14">周四  9:41</text>
+  <g class="charge">
+    <use xlink:href="#charging" x="476" y="12"/>
+    <use xlink:href="#charging" transform="translate(64 87) scale(6.4)"/>
+    <text class="name" x="285" y="116">正在充电</text>
+    <text class="detail" x="285" y="153">63%　 ·　已接电源</text>
+  </g>
+  <g class="plug">
+    <use xlink:href="#connected" x="476" y="12"/>
+    <use xlink:href="#connected" transform="translate(64 87) scale(6.4)"/>
+    <text class="name" x="285" y="116">已接电源，未充电</text>
+    <text class="detail" x="285" y="153">80%　 ·　已接电源</text>
+  </g>
+  <g class="battery">
+    <use xlink:href="#unplugged" x="476" y="12"/>
+    <use xlink:href="#unplugged" transform="translate(64 87) scale(6.4)"/>
+    <text class="name" x="285" y="116">正在使用电池</text>
+    <text class="detail" x="285" y="153">56%　 ·　未接电源</text>
+  </g>
+</svg>
