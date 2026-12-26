@@ -72,7 +72,7 @@ jobs:
           codesign --verify --strict bin/batt.app
           test "$(lipo -archs bin/batt)" = arm64
           test "$(lipo -archs bin/batt.app/Contents/MacOS/batt)" = arm64
-          mkdir image cli
+          mkdir -p image cli out
           cp -R bin/batt.app image/
           ln -s /Applications image/Applications
           name="batt-$RELEASE-darwin-arm64"
