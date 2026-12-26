@@ -1,0 +1,97 @@
+name: 紧凑功率流试用版（一次性）
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/flow-preview.yml']
+permissions:
+  contents: read
+concurrency:
+  group: batt-zh-release
+  cancel-in-progress: false
+env:
+  TAG: v0.10.0
+  RELEASE: v0.10.0-zh-CN-flow.1
+jobs:
+  build:
+    if: github.repository == 'znlnet/batt'
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: 应用定制并测试功率流
+        run: |
+          set -euo pipefail
+          test "$(awk '{print $1}' UPSTREAM_VERSION)" = "$TAG"
+          printf '\nimport runpy\nrunpy.run_path(".github/power_flow.py")\n' >> .github/motion.py
+          python3 .github/motion.py
+          gofmt -w pkg/gui/controller.go pkg/gui/native.go
+          test -s pkg/gui/batt_flow.m
+          test -s pkg/gui/batt_motion.m
+          grep -F '.github/batt-power.svg' README.md
+          grep -F '.github/batt-motion.svg' README.md
+          ! grep -F '电量流向' pkg/gui/native_menu.m
+          mkdir out
+          git add .github/motion.py README.md pkg/gui
+          git diff --cached --check
+          git diff --cached --binary > out/source.patch
+          go test ./cmd/batt ./pkg/gui
+          go run ./cmd/batt --help > /tmp/batt-flow-help.txt
+          grep '设置充电上限' /tmp/batt-flow-help.txt
+      - name: 构建并验证 Apple 芯片版安装包
+        run: |
+          set -euo pipefail
+          make app GOOS=darwin GOARCH=arm64 VERSION="$TAG" GIT_COMMIT="$(awk '{print $2}' UPSTREAM_VERSION)"
+          codesign --force --sign - bin/batt.app
+          codesign --verify --strict bin/batt.app
+          test "$(lipo -archs bin/batt)" = arm64
+          test "$(lipo -archs bin/batt.app/Contents/MacOS/batt)" = arm64
+          mkdir image cli
+          cp -R bin/batt.app image/
+          ln -s /Applications image/Applications
+          name="batt-$RELEASE-darwin-arm64"
+          hdiutil create -volname batt -srcfolder image -format UDZO "out/$name.dmg"
+          hdiutil verify "out/$name.dmg"
+          cp bin/batt LICENSE* README.md UPSTREAM_VERSION cli/
+          tar -czf "out/$name.tar.gz" -C cli .
+          cd out
+          shasum -a 256 *.dmg *.tar.gz > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+      - uses: actions/upload-artifact@v5
+        with:
+          name: power-flow
+          path: out/
+          retention-days: 3
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with:
+          name: power-flow
+          path: ${{ runner.temp }}/dist
+      - name: 提交已测试的源码并发布预发布版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/dist"
+          (cd "$dist" && sha256sum -c SHA256SUMS)
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/master --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "$RELEASE" >/dev/null 2>&1; then exit 1; fi
+          git apply --index "$dist/source.patch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m '在主菜单绘制紧凑功率流，保留动效偏好和同步定制，更新中文版说明'
+          git push origin HEAD:master
+          gh release create "$RELEASE" --target "$(git rev-parse HEAD)" --prerelease --latest=false --title 'batt v0.10.0 简体中文版 · 紧凑功率流试用版 1' --notes 'Apple 芯片 MacBook 试用版。下载 DMG 安装图形界面，命令行请下载 tar.gz。退出旧版后替换应用。仅临时签名，未经 Apple 公证。沿用 v0.10.0 守护进程。主菜单直接展示电池、适配器和 Mac 的功率流，沿用智能动效、持续流光、静态模式和减弱动态效果设置。' "$dist"/*.dmg "$dist"/*.tar.gz "$dist/SHA256SUMS"
+          gh release view "$RELEASE" --json url,isPrerelease,assets
