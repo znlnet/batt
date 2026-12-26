@@ -140,6 +140,8 @@ static void BMChanged(void *context) {
     BOOL _percent, _reduced;
 }
 @synthesize warning = _warning;
+- (int)flowLevel { return _level; }
+- (int)flowState { return (int)_state; }
 
 - (instancetype)initWithItem:(NSStatusItem *)item menu:(NSMenu *)menu {
     if ((self = [super init])) {

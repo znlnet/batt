@@ -1,6 +1,6 @@
 #import "native_internal.h"
 
-static const NSTimeInterval BattMenuUpdateInterval = 60.0;
+static const NSTimeInterval BattMenuUpdateInterval = 3.0;
 
 static NSMenuItem *ActionItem(BattMenuController *controller,
                               NSString *title,
@@ -67,6 +67,7 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
 }
 
 - (void)dealloc {
+    [[self flowView] stop];
     [_motion stop];
     [_motion release];
     [_timer invalidate];
@@ -122,6 +123,7 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
 - (void)menuWillOpen:(NSMenu *)menu {
     (void)menu;
     battMenuWillOpen(_handle);
+    [[self flowView] start];
     [_motion refresh];
     self.timer = [NSTimer timerWithTimeInterval:BattMenuUpdateInterval
                                         target:self
@@ -133,6 +135,7 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
 
 - (void)menuDidClose:(NSMenu *)menu {
     (void)menu;
+    [[self flowView] stop];
     [self.timer invalidate];
     self.timer = nil;
 }
@@ -166,47 +169,17 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
                                             accessibilityDescription:description];
 }
 
-- (void)setPowerItem:(BattMenuItem)item label:(NSString *)label value:(double)value {
-    NSColor *color = NSColor.labelColor;
-    char sign = ' ';
-    if (![label isEqualToString:@"系统"]) {
-        if (value > 0) {
-            color = NSColor.systemGreenColor;
-            sign = '+';
-        } else if (value < 0) {
-            color = NSColor.systemRedColor;
-            sign = '-';
-        }
-    }
-
-    NSString *labelWithColon = [label stringByAppendingString:@":"];
-    NSString *text = [NSString stringWithFormat:@"%-8s %c%7.2fW",
-                      labelWithColon.UTF8String, sign, fabs(value)];
-    NSMutableAttributedString *attributed = [[[NSMutableAttributedString alloc]
-        initWithString:text] autorelease];
-    NSRange labelRange = NSMakeRange(0, 9);
-    NSRange valueRange = NSMakeRange(9, text.length - 9);
-    [attributed addAttribute:NSForegroundColorAttributeName
-                       value:NSColor.secondaryLabelColor
-                       range:labelRange];
-    [attributed addAttribute:NSForegroundColorAttributeName value:color range:valueRange];
-    [attributed addAttribute:NSFontAttributeName
-                       value:[NSFont monospacedSystemFontOfSize:12 weight:NSFontWeightRegular]
-                       range:NSMakeRange(0, text.length)];
-    [self item:item].attributedTitle = attributed;
+- (BattFlowView *)flowView {
+    return (BattFlowView *)[self item:BattItemPowerFlow].view;
 }
 
 @end
 
 void BattBuildMenu(BattMenuController *controller, NSString *version) {
     NSMenu *root = controller.menu;
-    NSMenu *power = AddSubmenu(controller, root, @"电量流向", BattItemPowerFlow);
-    [power addItem:DisplayItem(controller, @"", BattItemPowerSystem, YES)];
-    [power addItem:DisplayItem(controller, @"", BattItemPowerAdapter, YES)];
-    [power addItem:DisplayItem(controller, @"", BattItemPowerBattery, YES)];
-    [controller setPowerItem:BattItemPowerSystem label:@"系统" value:0];
-    [controller setPowerItem:BattItemPowerAdapter label:@"电源适配器" value:0];
-    [controller setPowerItem:BattItemPowerBattery label:@"电池" value:0];
+    NSMenuItem *power = DisplayItem(controller, @"功率流", BattItemPowerFlow, NO);
+    power.view = [[[BattFlowView alloc] initWithFrame:NSMakeRect(0,0,266,168)] autorelease];
+    [root addItem:power];
 
     [root addItem:ActionItem(controller, @"升级守护进程…", @"u", BattItemUpgrade)];
     [root addItem:ActionItem(controller, @"安装守护进程…", @"i", BattItemInstall)];

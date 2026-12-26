@@ -87,7 +87,7 @@ void batt_menu_set_hidden(BattMenuRef menu, int item, bool hidden);
 void batt_menu_set_enabled(BattMenuRef menu, int item, bool enabled);
 void batt_menu_set_checked(BattMenuRef menu, int item, bool checked);
 void batt_menu_set_status_icon(BattMenuRef menu, bool installed, bool capable, bool needs_upgrade);
-void batt_menu_set_power(BattMenuRef menu, int item, const char *label, double value);
+void batt_menu_set_power(BattMenuRef menu, double load, double input, double battery, bool cut);
 
 void batt_show_alert(const char *message, const char *body);
 bool batt_show_confirmation(int confirmation);

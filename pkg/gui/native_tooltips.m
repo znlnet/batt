@@ -6,7 +6,7 @@ static void SetTooltip(BattMenuController *controller, BattMenuItem item, NSStri
 
 void BattApplyTooltips(BattMenuController *controller) {
     SetTooltip(controller, BattItemPowerFlow,
-        @"电量流向数据每 60 秒更新一次。");
+        @"蓝色为外接供电，橙色为电池供电，绿色为充电。功率约每 3 秒刷新。");
     SetTooltip(controller, BattItemUpgrade,
         @"你的 batt 守护进程与当前客户端版本不兼容，需要升级。通常是新客户端版本要求新版守护进程所致。可运行以下命令升级 batt 守护进程。");
     SetTooltip(controller, BattItemInstall,

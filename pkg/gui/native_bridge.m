@@ -69,8 +69,9 @@ void batt_menu_set_status_icon(BattMenuRef menu,
     }
 }
 
-void batt_menu_set_power(BattMenuRef menu, int item, const char *label, double value) {
+void batt_menu_set_power(BattMenuRef menu, double load, double input, double battery, bool cut) {
     @autoreleasepool {
-        [BattController(menu) setPowerItem:(BattMenuItem)item label:BattString(label) value:value];
+        BattMenuController *controller = BattController(menu);
+        [[controller flowView] updateLoad:load input:input battery:battery cut:cut motion:controller.motion];
     }
 }

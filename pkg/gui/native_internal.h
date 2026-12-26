@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import "batt_motion.h"
+#import "batt_flow.h"
 
 #include "native.h"
 
@@ -19,7 +20,7 @@
 - (void)setStatusIconInstalled:(BOOL)installed
                        capable:(BOOL)capable
                   needsUpgrade:(BOOL)needsUpgrade;
-- (void)setPowerItem:(BattMenuItem)item label:(NSString *)label value:(double)value;
+- (BattFlowView *)flowView;
 @end
 
 void BattBuildMenu(BattMenuController *controller, NSString *version);

@@ -177,10 +177,8 @@ func (m *nativeMenu) setStatusIcon(installed, capable, needsUpgrade bool) {
 	C.batt_menu_set_status_icon(m.ref, C.bool(installed), C.bool(capable), C.bool(needsUpgrade))
 }
 
-func (m *nativeMenu) setPower(item menuItem, label string, value float64) {
-	withCString(label, func(cLabel *C.char) {
-		C.batt_menu_set_power(m.ref, C.int(item), cLabel, C.double(value))
-	})
+func (m *nativeMenu) setPower(load, input, battery float64, cut bool) {
+	C.batt_menu_set_power(m.ref, C.double(load), C.double(input), C.double(battery), C.bool(cut))
 }
 
 func quickLimitForItem(item menuItem) int {

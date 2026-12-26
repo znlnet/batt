@@ -16,8 +16,9 @@ import (
 )
 
 type menuController struct {
-	api  *client.Client
-	menu *nativeMenu
+	nextScheduleRefresh time.Time
+	api                 *client.Client
+	menu                *nativeMenu
 
 	calibrationThreshold    int
 	calibrationPhase        calibration.Phase
@@ -35,12 +36,17 @@ type menuController struct {
 
 func (c *menuController) onWillOpen() {
 	c.refreshOnOpen()
-	c.updateTelemetry()
+	c.nextScheduleRefresh = time.Now().Add(time.Minute)
+	c.updateTelemetry(true)
 }
 
 func (c *menuController) onTimerTick() {
-	c.refreshDisableSchedules()
-	c.updateTelemetry()
+	full := !time.Now().Before(c.nextScheduleRefresh)
+	if full {
+		c.refreshDisableSchedules()
+		c.nextScheduleRefresh = time.Now().Add(time.Minute)
+	}
+	c.updateTelemetry(full)
 }
 
 func (c *menuController) refreshCompatibility() {
@@ -395,19 +401,22 @@ func (c *menuController) setCompatibility(installed bool, capabilities compatibi
 	}
 }
 
-func (c *menuController) updateTelemetry() {
-	telemetry, err := c.api.GetTelemetry(true, true)
+func (c *menuController) updateTelemetry(full bool) {
+	telemetry, err := c.api.GetTelemetry(true, full)
 	if err != nil || telemetry == nil {
-		if err != nil {
-			slog.Debug("GetTelemetry failed", "error", err)
-		}
+		c.menu.setPower(0, 0, 0, false)
 		return
 	}
-	if telemetry.Power != nil {
-		calculations := telemetry.Power.Calculations
-		c.menu.setPower(itemPowerSystem, "系统", calculations.SystemPower)
-		c.menu.setPower(itemPowerAdapter, "电源适配器", calculations.ACPower)
-		c.menu.setPower(itemPowerBattery, "电池", calculations.BatteryPower)
+	if telemetry.Power == nil {
+		c.menu.setPower(0, 0, 0, false)
+	} else {
+		p := telemetry.Power.Calculations
+		cut := false
+		if c.capabilities.AdapterControl && p.BatteryPower < -0.5 {
+			enabled, err := c.api.GetAdapter()
+			cut = err == nil && !enabled
+		}
+		c.menu.setPower(p.SystemPower, p.ACPower, p.BatteryPower, cut)
 	}
 	if telemetry.Calibration != nil {
 		c.updateCalibration(telemetry.Calibration)

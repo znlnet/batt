@@ -387,3 +387,6 @@ start = text.index(heading) if heading in text else text.index(anchor)
 if start > text.index(anchor):
     raise RuntimeError('Unexpected Chinese README section order')
 readme.write_text(text[:start] + section + text[text.index(anchor):])
+
+import runpy
+runpy.run_path(".github/power_flow.py")
