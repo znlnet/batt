@@ -79,7 +79,10 @@ static void BFText(NSString *s, CGFloat x, CGFloat y, CGFloat size, NSColor *col
 
 @implementation BattFlowView {
     BFRoute _route;
-    BOOL _open, _plugged;
+    BOOL _open, _plugged, _cut;
+    BMLive _last;
+    NSMenuItem *_status;
+    BattMotion *_motion;
     int _level, _mode;
     double _load, _input, _battery, _start;
     NSTimer *_frame;
@@ -87,7 +90,7 @@ static void BFText(NSString *s, CGFloat x, CGFloat y, CGFloat size, NSColor *col
 - (BOOL)isFlipped { return YES; }
 - (NSString *)headline {
     switch (_route) {
-        case BFExternal: return @"外接电源供电";
+        case BFExternal: return _last.full ? @"已充满 · 电源供电" : @"外接电源供电";
         case BFCharging: return @"供电并充电";
         case BFCombined: return @"共同供电";
         case BFForced: return @"强制放电";
@@ -101,6 +104,9 @@ static void BFText(NSString *s, CGFloat x, CGFloat y, CGFloat size, NSColor *col
 }
 - (void)stop {
     _open = NO;
+    [NSNotificationCenter.defaultCenter removeObserver:self name:BMLiveDidChange object:_motion];
+    [_motion setMenuOpen:NO];
+    _motion = nil; _status = nil;
     [self cancelFrames];
 }
 - (void)tick:(NSTimer *)sender {
@@ -110,33 +116,65 @@ static void BFText(NSString *s, CGFloat x, CGFloat y, CGFloat size, NSColor *col
     }
     self.needsDisplay = YES;
 }
-- (void)start {
+- (void)restartFrames {
     [self cancelFrames];
-    _open = YES;
     _mode = (int)[NSUserDefaults.standardUserDefaults integerForKey:@"BattMotionMode"];
     if (_mode == BMStatic || _route == BFUnknown || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) return;
     _start = NSProcessInfo.processInfo.systemUptime;
     _frame = [NSTimer timerWithTimeInterval:1.0/25 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:_frame forMode:NSRunLoopCommonModes];
+    [[NSRunLoop mainRunLoop] addTimer:_frame forMode:NSEventTrackingRunLoopMode];
 }
-- (void)updateLoad:(double)load input:(double)input battery:(double)battery
-               cut:(BOOL)cut motion:(BattMotion *)motion {
-    [motion refresh];
-    _level = motion.flowLevel;
-    BMState state = (BMState)motion.flowState;
-    _plugged = state == BMCharging || state == BMPlug || state == BMDrain;
-    BFRoute next = BFClassify(load,input,battery,cut);
-    BOOL changed = next != _route;
-    _route = next;
-    _input = next == BFUnknown ? NAN : input;
-    _battery = next == BFUnknown ? NAN : battery;
-    _load = next == BFUnknown ? NAN : load;
-    if (_open && (changed || (!_frame && _mode == BMFlow))) [self start];
+- (void)render:(BMLive)live load:(double)load input:(double)input battery:(double)battery cut:(BOOL)cut {
+    BFDisplay d = BFResolve(live,load,input,battery,cut);
+    BOOL changed = d.route != _route || live.full != _last.full || live.state != _last.state || live.ac != _last.ac;
+    _last = live;
+    _level = live.level;
+    _plugged = live.state == BMCharging || live.state == BMPlug || live.state == BMDrain;
+    _cut = cut && live.state == BMDrain;
+    _route = d.route;
+    _input = d.input; _battery = d.battery; _load = d.load;
+    if (_open && (changed || (!_frame && _mode == BMFlow))) [self restartFrames];
     NSString *description = [NSString stringWithFormat:@"%@，电池 %@，电源 %@，Mac %@",[self headline],BFWatts(_battery),BFWatts(_input),BFWatts(_load)];
     [self setAccessibilityElement:YES];
     [self setAccessibilityRole:NSAccessibilityImageRole];
     [self setAccessibilityLabel:description];
     self.needsDisplay = YES;
+}
+- (void)syncStatus {
+    if ([_status.title isEqualToString:@"状态：错误"]) return;
+    NSString *names[] = {@"待确认", @"充电中", _last.full ? @"已充满" : @"未充电", @"放电中", @"放电中", @"放电中"};
+    _status.title = [@"状态：" stringByAppendingString:names[_last.state]];
+}
+- (void)powerChanged:(NSNotification *)note {
+    BMLive live = _motion.live;
+    BOOL sourceChanged = live.state != _last.state || live.ac != _last.ac || live.full != _last.full;
+    BOOL sameBattery = (live.state == BMBattery || live.state == BMLow) &&
+                       (_last.state == BMBattery || _last.state == BMLow);
+    if (sourceChanged && !sameBattery) {
+        [self render:live load:NAN input:NAN battery:NAN cut:NO];
+    } else {
+        [self render:live load:_load input:_input battery:_battery cut:_cut];
+    }
+    if (sourceChanged) [self syncStatus];
+    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) [self cancelFrames];
+    [self displayIfNeeded];
+}
+- (void)startWithMotion:(BattMotion *)motion status:(NSMenuItem *)status {
+    if (_open) [self stop];
+    _motion = motion; _status = status;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:)
+                                              name:BMLiveDidChange object:motion];
+    [_motion setMenuOpen:YES];
+    [_motion refresh];
+    if (!([_status.title isEqualToString:@"状态：即将充电"] && _last.state == BMPlug && !_last.full)) [self syncStatus];
+    _open = YES;
+    [self restartFrames];
+}
+- (void)updateLoad:(double)load input:(double)input battery:(double)battery
+               cut:(BOOL)cut motion:(BattMotion *)motion {
+    [motion refresh];
+    [self render:motion.live load:load input:input battery:battery cut:cut];
 }
 - (void)drawRect:(NSRect)dirty {
     [NSGraphicsContext saveGraphicsState];
@@ -178,7 +216,7 @@ static void BFText(NSString *s, CGFloat x, CGFloat y, CGFloat size, NSColor *col
     BFBox(NSMakeRect(41,120,3,6),1,acolor);
     NSString *input=BFWatts(_input);
     if (!ac && _route!=BFUnknown && _input==0) {
-        input=_plugged ? @"已接入 0 W" : _route==BFForced ? @"已停用" : @"未接入";
+        input=_route==BFForced ? @"已停用" : _plugged ? @"已接入" : @"未接入";
     }
     BFText(input,42.5,140,input.length>7 ? 10.5 : 12,acolor);
     BFBox(NSMakeRect(191,67,45,30),3.5,sub);

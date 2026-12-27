@@ -14,5 +14,6 @@ static inline BFRoute BFClassify(double load, double input, double battery, bool
     return battery > noise ? BFCharging : BFExternal;
 }
 static inline double BFWidth(double watts) {
+    if (!isfinite(watts)) return 10;
     return watts > 33 ? 32 : 6 + watts * 0.78;
 }

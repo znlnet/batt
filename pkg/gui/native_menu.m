@@ -123,8 +123,7 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
 - (void)menuWillOpen:(NSMenu *)menu {
     (void)menu;
     battMenuWillOpen(_handle);
-    [[self flowView] start];
-    [_motion refresh];
+    [[self flowView] startWithMotion:_motion status:[self item:BattItemState]];
     self.timer = [NSTimer timerWithTimeInterval:BattMenuUpdateInterval
                                         target:self
                                       selector:@selector(timerTick:)

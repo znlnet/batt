@@ -10,12 +10,12 @@ static NSString *const BMPercentKey = @"BattMotionPercentage";
 
 // IOPS reports the user-facing percentage. RawExternalConnected can remain
 // true while firmware cuts adapter input for forced discharge.
-static BMState BMSample(int *level) {
-    *level = -1;
+NSString *const BMLiveDidChange = @"BattLivePowerDidChange";
+static BMLive BMSample(void) {
+    BMLive sample = BMRead(-1,0,0,0,0,0);
     CFTypeRef info = IOPSCopyPowerSourcesInfo();
-    if (!info) return BMUnknown;
+    if (!info) return sample;
     CFArrayRef list = IOPSCopyPowerSourcesList(info);
-    BMState state = BMUnknown;
     for (CFIndex i = 0; list && i < CFArrayGetCount(list); i++) {
         NSDictionary *d = (NSDictionary *)IOPSGetPowerSourceDescription(info, CFArrayGetValueAtIndex(list, i));
         if (![d[@"Type"] isEqual:@"InternalBattery"] && ![d[@"Transport Type"] isEqual:@"Internal"]) continue;
@@ -25,28 +25,29 @@ static BMState BMSample(int *level) {
             current.intValue > maxCap.intValue) break;
         int percent = (int)lround(current.doubleValue * 100 / maxCap.doubleValue);
         BOOL ac = [supply isEqual:@"AC Power"];
+        if (!ac && ![supply isEqual:@"Battery Power"]) break;
         BOOL charging = [d[@"Is Charging"] boolValue];
         BOOL plugged = ac;
-        BOOL draining = NO;
+        int milliamps = 0;
         io_service_t bat = IOServiceGetMatchingService(MACH_PORT_NULL, IOServiceMatching("AppleSmartBattery"));
         if (bat) {
             CFTypeRef raw = IORegistryEntryCreateCFProperty(bat, CFSTR("RawExternalConnected"), NULL, 0);
             CFTypeRef ext = IORegistryEntryCreateCFProperty(bat, CFSTR("ExternalConnected"), NULL, 0);
             CFTypeRef amps = IORegistryEntryCreateCFProperty(bat, CFSTR("InstantAmperage"), NULL, 0);
             plugged = ac || [(NSNumber *)raw boolValue] || [(NSNumber *)ext boolValue];
-            draining = plugged && (!ac || [(NSNumber *)amps intValue] < -100);
+            if (!amps) amps = IORegistryEntryCreateCFProperty(bat, CFSTR("Amperage"), NULL, 0);
+            milliamps = [(NSNumber *)amps intValue];
             if (raw) CFRelease(raw);
             if (ext) CFRelease(ext);
             if (amps) CFRelease(amps);
             IOObjectRelease(bat);
         }
-        *level = percent;
-        state = BMClassify(percent, plugged, ac && charging, draining);
+        sample = BMRead(percent, ac, charging, [d[@"Is Charged"] boolValue], plugged, milliamps);
         break;
     }
     if (list) CFRelease(list);
     CFRelease(info);
-    return state;
+    return sample;
 }
 
 static NSBezierPath *BMShape(BMState state) {
@@ -124,15 +125,20 @@ static NSImage *BMDraw(BMState state, int level, double phase) {
     return image;
 }
 
+@interface BattMotion ()
+- (void)powerEvent;
+@end
+
 static void BMChanged(void *context) {
-    @autoreleasepool { [(BattMotion *)context refresh]; }
+    @autoreleasepool { [(BattMotion *)context powerEvent]; }
 }
 
 @implementation BattMotion {
     NSStatusBarButton *_button;
     NSMenu *_settings;
     CFRunLoopSourceRef _source;
-    NSTimer *_poll, *_frame, *_cycle;
+    NSTimer *_poll, *_frame, *_cycle, *_settle, *_tracking;
+    BMLive _live;
     NSTimeInterval _start;
     int _level;
     BMState _state;
@@ -140,8 +146,7 @@ static void BMChanged(void *context) {
     BOOL _percent, _reduced;
 }
 @synthesize warning = _warning;
-- (int)flowLevel { return _level; }
-- (int)flowState { return (int)_state; }
+- (BMLive)live { return _live; }
 
 - (instancetype)initWithItem:(NSStatusItem *)item menu:(NSMenu *)menu {
     if ((self = [super init])) {
@@ -166,12 +171,15 @@ static void BMChanged(void *context) {
         }
         [self checks];
         _source = IOPSNotificationCreateRunLoopSource(BMChanged, self);
-        if (_source) CFRunLoopAddSource(CFRunLoopGetMain(), _source, kCFRunLoopCommonModes);
+        if (_source) {
+            CFRunLoopAddSource(CFRunLoopGetMain(), _source, kCFRunLoopCommonModes);
+            CFRunLoopAddSource(CFRunLoopGetMain(), _source, (CFStringRef)NSEventTrackingRunLoopMode);
+        }
         NSNotificationCenter *nc = NSWorkspace.sharedWorkspace.notificationCenter;
         [nc addObserver:self selector:@selector(changed:) name:NSWorkspaceDidWakeNotification object:nil];
         [nc addObserver:self selector:@selector(changed:) name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
-        _poll = [self timer:15 selector:@selector(changed:) repeat:YES];
-        _poll.tolerance = 2;
+        _poll = [self timer:5 selector:@selector(changed:) repeat:YES];
+        _poll.tolerance = .5;
         [self refresh];
     }
     return self;
@@ -179,9 +187,27 @@ static void BMChanged(void *context) {
 - (NSTimer *)timer:(double)period selector:(SEL)action repeat:(BOOL)repeat {
     NSTimer *timer = [NSTimer timerWithTimeInterval:period target:self selector:action userInfo:nil repeats:repeat];
     [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
+    [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSEventTrackingRunLoopMode];
     return timer;
 }
+- (void)setMenuOpen:(BOOL)open {
+    [_tracking invalidate]; _tracking = nil;
+    if (open) _tracking = [self timer:.5 selector:@selector(changed:) repeat:YES];
+}
+- (void)settled:(NSTimer *)sender {
+    _settle = nil;
+    [self refresh];
+}
+- (void)powerEvent {
+    [self refresh];
+    // Some notifications precede the registry update. Coalesce quick changes
+    // and re-read the current source, never replay a captured state.
+    [_settle invalidate];
+    _settle = [self timer:.4 selector:@selector(settled:) repeat:NO];
+}
 - (void)stop {
+    [self setMenuOpen:NO];
+    [_settle invalidate]; _settle = nil;
     [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
     if (_source) {
         CFRunLoopSourceInvalidate(_source);
@@ -195,6 +221,11 @@ static void BMChanged(void *context) {
 - (void)dealloc {
     [_warning release];
     [super dealloc];
+}
+- (void)setWarning:(NSString *)warning {
+    if (_warning == warning || [_warning isEqualToString:warning]) return;
+    [_warning release]; _warning = [warning copy];
+    [self label];
 }
 - (void)checks {
     for (NSMenuItem *item in _settings.itemArray) {
@@ -215,7 +246,7 @@ static void BMChanged(void *context) {
     [self transition:item.tag != 103];
 }
 - (void)label {
-    NSString *names[] = {@"电池状态未知", @"正在充电", _level == 100 ? @"已接电源，已充满" : @"已接电源，未充电", @"正在使用电池", @"已接电源，正在放电", @"电量偏低"};
+    NSString *names[] = {@"电池状态未知", @"正在充电", _live.full ? @"已接电源，已充满" : @"已接电源，未充电", @"正在使用电池", @"已接电源，正在放电", @"电量偏低"};
     NSString *value = _level < 0 ? @"" : [NSString stringWithFormat:@"%d%%", _level];
     NSString *tip = [NSString stringWithFormat:@"batt %@ · %@",value,names[_state]];
     if (_warning.length) tip = [tip stringByAppendingFormat:@"\n%@",_warning];
@@ -224,18 +255,27 @@ static void BMChanged(void *context) {
     _button.toolTip = tip;
     [_button setAccessibilityLabel:tip];
 }
-- (void)changed:(id)sender { [self refresh]; }
+- (void)changed:(id)sender {
+    if ([sender isKindOfClass:NSNotification.class]) [self powerEvent];
+    else [self refresh];
+}
+- (BMLive)readPower { return BMSample(); }
 - (void)refresh {
-    int level;
-    BMState next = BMSample(&level);
-    BOOL changed = next != _state;
+    BMLive sample = [self readPower];
+    BMState next = sample.state;
+    int level = sample.level;
+    BOOL changed = next != _state || sample.full != _live.full || sample.ac != _live.ac;
+    _live = sample;
     BOOL reduced = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
     BOOL reset = changed || reduced != _reduced || _level == -2;
     BOOL redraw = level != _level;
     _state = next; _level = level; _reduced = reduced;
-    [self label];
+    if (reset || redraw || _button.toolTip == nil) [self label];
     if (reset) [self transition:changed];
     else if (redraw && !_frame) _button.image = BMDraw(_state,_level,1);
+    if (reset || redraw) {
+        [NSNotificationCenter.defaultCenter postNotificationName:BMLiveDidChange object:self];
+    }
 }
 - (void)transition:(BOOL)changed {
     [_cycle invalidate]; _cycle = nil;

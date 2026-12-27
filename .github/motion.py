@@ -390,3 +390,5 @@ readme.write_text(text[:start] + section + text[text.index(anchor):])
 
 import runpy
 runpy.run_path(".github/power_flow.py")
+
+runpy.run_path(".github/live_power.py")
