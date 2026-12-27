@@ -3,6 +3,10 @@ on:
   push:
     branches: [master]
     paths: ['.github/workflows/power-fix.yml']
+  workflow_run:
+    workflows: ['同步并发布简体中文版']
+    branches: [master]
+    types: [completed]
 permissions:
   contents: read
 concurrency:
@@ -13,45 +17,57 @@ env:
   RELEASE: v0.10.0-zh-CN-flow.2
 jobs:
   source:
-    if: github.repository == 'znlnet/batt'
+    if: >-
+      github.repository == 'znlnet/batt' && github.ref == 'refs/heads/master' &&
+      (github.event_name == 'push' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        startsWith(github.event.workflow_run.head_commit.message, '仅为功率流 2 在构建机分配超时后限时重试')))
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+      actions: read
+      checks: read
     outputs:
-      sha: ${{ steps.patch.outputs.sha }}
+      sha: ${{ steps.verify.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
-      - id: patch
-        name: 应用并验证中文版定制
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: verify
+        name: 只为当前修复版重试未取得构建机的任务
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(awk '{print $1}' UPSTREAM_VERSION)" = "$TAG"
-          if ! grep -q 'live_power.py' .github/motion.py; then
-            printf '\nrunpy.run_path(".github/live_power.py")\n' >> .github/motion.py
-          fi
-          if [ ! -e pkg/gui/live_power.h ]; then
-            python3 .github/live_power.py
+          repo="repos/$GITHUB_REPOSITORY"
+          skip() { echo "跳过本次构建 $1"; exit 0; }
+          test "$(git log -1 --format=%H -- .github/workflows/power-fix.yml)" = "$GITHUB_SHA" || skip '已有新提交'
+          test "$(gh api "$repo/commits/master" --jq .sha)" = "$GITHUB_SHA" || skip '主分支已变化'
+          test "$(( $(date +%s) - $(git log -1 --format=%ct) ))" -lt 86400 || skip '24 小时重试窗口已结束'
+          test "$(gh api "$repo/git/matching-refs/tags/$RELEASE" --jq 'length')" = 0 || skip '版本标签已存在'
+          test "$(gh api repos/charlie0129/batt/releases/latest --jq .tag_name)" = "$TAG" || skip '官方版本已更新'
+          git diff --exit-code 072710fb9a2212810ce8fe28a41b05c74e6551a8 HEAD -- . ':(exclude).github/workflows/power-fix.yml'
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            gh api "$repo/actions/workflows/power-fix.yml/runs?head_sha=$GITHUB_SHA" > "$RUNNER_TEMP/runs.json"
+            previous=$(jq -r --argjson current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.id < $current)] | max_by(.id) | select(.conclusion == "cancelled") | .id' "$RUNNER_TEMP/runs.json")
+            test -n "$previous" || skip '上次运行并非取消状态'
           else
-            python3 .github/live_power.py --test
+            previous=52124813535
           fi
-          test -s pkg/gui/live_power.h
-          test -s pkg/gui/batt_flow.m
-          test -s pkg/gui/batt_motion.m
-          grep -F '.github/batt-power.svg' README.md
-          grep -F '.github/batt-motion.svg' README.md
-          if grep -F '电量流向' pkg/gui/native_menu.m; then exit 1; fi
-          git add .github/motion.py README.md pkg/gui
-          git diff --cached --check
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if ! git diff --cached --quiet; then
-            git commit -m '让图标、状态文字和功率流同步切换，避免旧功率读数拖延方向更新'
-            git push origin HEAD:master
-          fi
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          gh api "$repo/actions/runs/$previous/jobs" > "$RUNNER_TEMP/jobs.json"
+          check=$(jq -r '.jobs[] | select(.name == "build" and .conclusion == "cancelled" and (.steps|length) == 0) | .check_run_url | split("/") | last' "$RUNNER_TEMP/jobs.json")
+          test -n "$check" || skip '上次构建已取得构建机或已开始测试'
+          gh api "$repo/check-runs/$check/annotations" | jq -e 'any(.[]; .message | contains("not acquired by Runner of type hosted"))' >/dev/null || skip '没有托管构建机分配超时记录'
+          echo "Confirmed hosted runner timeout for run $previous"
+          test "$(awk '{print $1}' UPSTREAM_VERSION)" = "$TAG"
+          python3 .github/live_power.py --test
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
   build:
     needs: source
-    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-15-intel' }}
+    if: needs.source.outputs.sha != ''
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
