@@ -49,13 +49,12 @@ jobs:
           test "$(gh api "$repo/git/matching-refs/tags/$RELEASE" --jq 'length')" = 0 || skip '版本标签已存在'
           test "$(gh api repos/charlie0129/batt/releases/latest --jq .tag_name)" = "$TAG" || skip '官方版本已更新'
           git diff --exit-code 072710fb9a2212810ce8fe28a41b05c74e6551a8 HEAD -- . ':(exclude).github/workflows/power-fix.yml'
-          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
-            gh api "$repo/actions/workflows/power-fix.yml/runs?head_sha=$GITHUB_SHA" > "$RUNNER_TEMP/runs.json"
-            previous=$(jq -r --argjson current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.id < $current)] | max_by(.id) | select(.conclusion == "cancelled") | .id' "$RUNNER_TEMP/runs.json")
-            test -n "$previous" || skip '上次运行并非取消状态'
-          else
-            previous=52124813535
-          fi
+          # A runner allocation timeout can fail the run while cancelling the build job.
+          ref="$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then ref=$(git rev-parse HEAD^); fi
+          gh api "$repo/actions/workflows/power-fix.yml/runs?head_sha=$ref" > "$RUNNER_TEMP/runs.json"
+          previous=$(jq -r --argjson current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.id < $current)] | max_by(.id) | select(.conclusion == "cancelled" or .conclusion == "failure") | .id' "$RUNNER_TEMP/runs.json")
+          test -n "$previous" || skip '上次运行未失败或取消'
           gh api "$repo/actions/runs/$previous/jobs" > "$RUNNER_TEMP/jobs.json"
           check=$(jq -r '.jobs[] | select(.name == "build" and .conclusion == "cancelled" and (.steps|length) == 0) | .check_run_url | split("/") | last' "$RUNNER_TEMP/jobs.json")
           test -n "$check" || skip '上次构建已取得构建机或已开始测试'
@@ -67,7 +66,7 @@ jobs:
   build:
     needs: source
     if: needs.source.outputs.sha != ''
-    runs-on: macos-15-intel
+    runs-on: ${{ github.run_attempt == '2' && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
